@@ -207,7 +207,10 @@ def validate_floor_dirs(index_rows: dict[int, dict[str, str]]) -> tuple[list[str
             for line in env_text.splitlines():
                 key_match = re.match(r"^([a-z_]+):\s*(.*)$", line)
                 if key_match:
-                    top_level[key_match.group(1)] = key_match.group(2).strip().strip('"').strip("'")
+                    value = key_match.group(2).strip()
+                    if not value.startswith(('"', "'")) and " #" in value:
+                        value = value.split(" #", 1)[0].strip()
+                    top_level[key_match.group(1)] = value.strip('"').strip("'")
             missing_env_keys = sorted(REQUIRED_ENV_KEYS - set(top_level))
             if missing_env_keys:
                 errors.append(f"{rel_env} missing top-level keys: {', '.join(missing_env_keys)}")
@@ -225,20 +228,23 @@ def validate_floor_dirs(index_rows: dict[int, dict[str, str]]) -> tuple[list[str
                 errors.append(f"{rel_env} ai_assisted must be true/false, got '{top_level['ai_assisted']}'")
 
             # Basic numeric ranges, wherever these keys appear.
-            for humidity in re.findall(r"^\s*humidity_percent:\s*([\d.]+)", env_text, re.MULTILINE):
+            for humidity in re.findall(r"^\s*humidity_percent:\s*(-?\d+(?:\.\d+)?)", env_text, re.MULTILINE):
                 if not 0 <= float(humidity) <= 100:
                     errors.append(f"{rel_env} humidity_percent {humidity} out of range 0-100")
             probabilities = [
-                float(v) for v in re.findall(r"^\s*probability:\s*([\d.]+)", env_text, re.MULTILINE)
+                float(v) for v in re.findall(r"^\s*probability:\s*(-?\d+(?:\.\d+)?)", env_text, re.MULTILINE)
             ]
             for probability in probabilities:
                 if not 0 <= probability <= 1:
                     errors.append(f"{rel_env} probability {probability} out of range 0-1")
             # weather_cycle probabilities should describe a full distribution.
-            cycle = re.search(r"^  weather_cycle:\n((?:    .*\n|      .*\n)+)", env_text, re.MULTILINE)
+            # (?:\n|$) so a final line without a trailing newline is still captured.
+            cycle = re.search(
+                r"^  weather_cycle:\n((?:    .*(?:\n|$)|      .*(?:\n|$))+)", env_text, re.MULTILINE
+            )
             if cycle:
                 cycle_probs = [
-                    float(v) for v in re.findall(r"probability:\s*([\d.]+)", cycle.group(1))
+                    float(v) for v in re.findall(r"probability:\s*(-?\d+(?:\.\d+)?)", cycle.group(1))
                 ]
                 if cycle_probs and abs(sum(cycle_probs) - 1.0) > 0.01:
                     errors.append(
