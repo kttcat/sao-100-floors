@@ -1,43 +1,46 @@
-// 光影後處理：接共用 aincrad-lighting 管線（接觸陰影＋泛光＋調色），相對路徑零複製。
-// 簽名對齊 CONTRIBUTING 紅線：createAincradCinemaPipeline(renderer, camera)，
-// pipeline.render(scene)、pipeline.setMood(key)。不靜默失效：badge 明示 ON / fallback。
-import { createAincradCinemaPipeline } from '../floor-001/aincrad-lighting.js';
-
+// 光影後處理：動態 import 共用 aincrad-lighting 管線（接觸陰影＋泛光＋調色），相對路徑零複製。
+// 簽名：createAincradCinemaPipeline(renderer, camera)，pipeline.render(scene)、setMood(key)。
+// 降級保護：模組載入失敗或 render 失敗都退回直繪，badge 明示 ON / fallback / eco，不靜默失效、不黑畫面。
 export function createFloorLighting(renderer, scene, camera, badgeEl) {
-  // 手機效能把關：低階裝置（小螢幕＋少核心）自動 eco 直繪，?eco=1 可強制，?eco=0 強制開管線。
   const ecoParam = new URLSearchParams(location.search).get('eco');
   const lowEnd = Math.min(innerWidth, innerHeight) < 480 && (navigator.hardwareConcurrency || 8) <= 4;
   const eco = ecoParam === '1' || (ecoParam !== '0' && lowEnd);
   let pipeline = null;
+  let night = false;
+  const setBadge = (text, state) => {
+    if (badgeEl) badgeEl.textContent = text;
+    if (typeof window !== 'undefined') window.__F007_LIGHTING__ = state;
+  };
   if (eco) {
-    if (badgeEl) badgeEl.textContent = '光影 eco（效能模式）';
-    if (typeof window !== 'undefined') window.__F007_LIGHTING__ = 'eco';
-    return {
-      get active() { return false; },
-      setNight() {},
-      render() { renderer.render(scene, camera); }
-    };
+    setBadge('光影 eco（效能模式）', 'eco');
+  } else {
+    setBadge('光影載入中…', 'loading');
+    import('../floor-001/aincrad-lighting.js')
+      .then(({ createAincradCinemaPipeline }) => {
+        pipeline = createAincradCinemaPipeline(renderer, camera);
+        if (!pipeline) throw new Error('pipeline unavailable (WebGL2 required)');
+        pipeline.setMood(night ? 'dusk' : 'afternoon');
+        setBadge('光影 ON', 'on');
+      })
+      .catch((err) => {
+        console.warn('[floor-007] aincrad-lighting 接入失敗，降級直繪', err);
+        pipeline = null;
+        setBadge('光影 fallback', 'fallback');
+      });
   }
-  try {
-    pipeline = createAincradCinemaPipeline(renderer, camera);
-    pipeline?.setMood('afternoon');
-  } catch (err) {
-    console.warn('[floor-007] aincrad-lighting 接入失敗，降級直繪', err);
-    pipeline = null;
-  }
-  if (badgeEl) badgeEl.textContent = pipeline ? '光影 ON' : '光影 fallback';
-  if (typeof window !== 'undefined') window.__F007_LIGHTING__ = pipeline ? 'on' : 'fallback';
   return {
     get active() { return Boolean(pipeline); },
-    setNight(night) { try { pipeline?.setMood(night ? 'dusk' : 'afternoon'); } catch { /* mood 為增強層 */ } },
+    setNight(next) {
+      night = next;
+      try { pipeline?.setMood(night ? 'dusk' : 'afternoon'); } catch { /* mood 為增強層 */ }
+    },
     render() {
       if (pipeline) {
         try { pipeline.render(scene); return; }
         catch (err) {
           console.warn('[floor-007] pipeline.render 失敗，降級直繪', err);
           pipeline = null;
-          if (badgeEl) badgeEl.textContent = '光影 fallback';
-          if (typeof window !== 'undefined') window.__F007_LIGHTING__ = 'fallback';
+          setBadge('光影 fallback', 'fallback');
         }
       }
       renderer.render(scene, camera);

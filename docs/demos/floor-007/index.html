@@ -94,7 +94,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fd3e2);
 scene.fog = new THREE.Fog(0xbfe0e8, 110, 300);
 
-const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 600);
+const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.5, 600);
 camera.position.set(46, 34, 58);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -381,6 +381,75 @@ document.querySelector('.bar').addEventListener('click', (event) => {
   renderOdds();
 });
 
+
+// ---- 全服共用資產（相對路徑零複製，全部降級保護）----
+// PBR 貼圖、情報商阿爾戈、雕花火盆皆為增強層：載入失敗保留 Canvas 貼圖與程序化幾何，不黑畫面。
+const sharedFx = { argo: null, argoBaseY: 0 };
+if (typeof window !== 'undefined') window.__F007_SHARED__ = { pbr: 0, argo: false, braziers: 0 };
+
+function applyPBR(material, prefix, repeatX, repeatY) {
+  const loader = new THREE.TextureLoader();
+  const base = `../floor-001/textures/pbr/${prefix}`;
+  const setup = (tex, srgb) => {
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+  loader.load(`${base}_diff.webp`, (tex) => {
+    material.map = setup(tex, true);
+    material.needsUpdate = true;
+    if (typeof window !== 'undefined') window.__F007_SHARED__.pbr++;
+  }, undefined, () => console.warn(`[floor-007] PBR ${prefix} diff 載入失敗，保留 Canvas 貼圖`));
+  loader.load(`${base}_nor.webp`, (tex) => {
+    material.normalMap = setup(tex, false);
+    material.normalScale?.set(.85, .85);
+    material.needsUpdate = true;
+  }, undefined, () => {});
+  loader.load(`${base}_rough.webp`, (tex) => {
+    material.roughnessMap = setup(tex, false);
+    material.needsUpdate = true;
+  }, undefined, () => {});
+}
+applyPBR(mat.white, 'plaster', 2, 2);       // 大賭場與聖托里尼白屋
+applyPBR(mat.stone, 'castle_stone', 4, 2);  // 看台與石柱
+applyPBR(mat.iron, 'dark_iron', 2, 2);      // 中央鐵盤與籠門
+applyPBR(mat.roof, 'roof', 2, 2);           // 出口屋頂與遮陽棚
+
+async function loadSharedModels() {
+  // 情報商阿爾戈：賭場階梯旁，呼應「賠率即情報」；待機呼吸微動。
+  try {
+    const { loadSmartGlb } = await import('../floor-001/glb-rig-loader.js');
+    const res = await loadSmartGlb('npc_argo.glb', { targetHeight: 1.58, role: 'npc_argo' });
+    if (res?.group) {
+      res.group.position.set(6.8, 0, -39.5);
+      res.group.rotation.y = Math.PI; // 面向鬥技場（南）
+      scene.add(res.group);
+      sharedFx.argo = res;
+      if (typeof window !== 'undefined') window.__F007_SHARED__.argo = true;
+    }
+  } catch (err) { console.warn('[floor-007] 阿爾戈載入失敗，場景照常', err); }
+  // 四象限石柱頂：雕花鍛鐵火盆（共用快取實例），保留火焰與暖光。
+  try {
+    const { loadEnvGlb } = await import('../floor-001/env-model-loader.js');
+    for (const b of braziers) {
+      const res = await loadEnvGlb('env_gothic_brazier.glb', { targetHeight: 1.6, sinkY: 0, preset: 'iron' });
+      if (!res?.group) continue;
+      res.group.position.set(b.flame.position.x, 3.82, b.flame.position.z);
+      arena.add(res.group);
+      b.flame.position.y = 5.75;
+      b.light.position.y = 6.15;
+      if (typeof window !== 'undefined') window.__F007_SHARED__.braziers++;
+    }
+  } catch (err) { console.warn('[floor-007] 火盆載入失敗，保留程序化火盆', err); }
+}
+// 延後載入大模型，避免阻塞首幀；eco 模式跳過（效能優先）。
+if (new URLSearchParams(location.search).get('eco') !== '1') {
+  if ('requestIdleCallback' in window) requestIdleCallback(() => loadSharedModels(), { timeout: 4000 });
+  else setTimeout(loadSharedModels, 1200);
+}
+
 // LINK START 三行接入（共用模組）；本地草稿或路徑未就緒時明示降級，不阻擋場景。
 async function bootShared() {
   try {
@@ -419,6 +488,11 @@ function animate() {
     b.light.intensity = 50 + Math.sin(t * 11 + i * 2) * 8;
     b.flame.scale.y = 1 + Math.sin(t * 13 + i) * .15;
   });
+  if (sharedFx.argo?.group) {
+    sharedFx.argo.group.position.y = Math.sin(t * 1.6) * .025; // 待機呼吸
+    sharedFx.argo.group.rotation.y = Math.PI + Math.sin(t * .45) * .08;
+    try { sharedFx.argo.update?.(dt, t); } catch { /* rig update 為增強層 */ }
+  }
   seaFx.update(t);
   weather.update(t, dt, state.rain);
   gulls.update(t, state.rain);
