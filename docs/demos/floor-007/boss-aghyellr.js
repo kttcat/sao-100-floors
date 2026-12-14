@@ -456,6 +456,15 @@ export function buildAegeanBackdrop(THREE, scene) {
   add(new THREE.CylinderGeometry(13, 17, 46, 18), stone, -150, 23, -30);
   add(new THREE.TorusGeometry(15, 1.6, 8, 28), white, -150, 47, -30).rotation.x = Math.PI / 2;
   add(new THREE.CylinderGeometry(15, 15, 2, 24), stone, -150, 46, -30);
+  // 骸骨草原：迷宮塔前巨型獸骨，肋骨拱成門框、頭骨半埋（遠景地標，零碰撞）
+  const bone = new THREE.MeshStandardMaterial({ color: 0xe9e2cf, roughness: .95 });
+  for (let i = 0; i < 6; i++) {
+    const rib = add(new THREE.TorusGeometry(9 - i * .7, .55, 6, 14, Math.PI), bone, -118 + i * 5.5, 0, -12 + i * 1.5);
+    rib.rotation.z = 0; rib.rotation.y = .5;
+  }
+  add(new THREE.CylinderGeometry(.8, 1.1, 34, 7), bone, -104, 1.2, -4).rotation.z = Math.PI / 2.15; // 脊椎斜躺
+  add(new THREE.SphereGeometry(4.2, 10, 8), bone, -88, 1.6, 2).scale.set(1.35, .75, 1); // 頭骨半埋
+  add(new THREE.ConeGeometry(1.1, 7, 7), bone, -84, 3.4, -1).rotation.z = -.9; // 斷角
   // 哈林樹宮：巨樹＋藍頂亭
   add(new THREE.CylinderGeometry(2.2, 3.6, 22, 8), trunk, -60, 11, -150);
   add(new THREE.SphereGeometry(15, 14, 10), green, -60, 30, -150).scale.y = .72;
