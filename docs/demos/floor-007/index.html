@@ -31,8 +31,10 @@
   @media(max-width:640px){#saoHud{display:none}}
   #interactPrompt{display:none;position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;color:#fff;background:rgba(20,44,54,.82);border:1px solid rgba(255,209,102,.75);border-radius:999px;padding:9px 16px;font-size:14px;font-weight:650;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.28)}
   #interactPrompt.show{display:block}
+  #argoBubble{display:none;position:fixed;left:0;top:0;z-index:6;max-width:min(240px,calc(100vw - 32px));padding:9px 13px;border-radius:14px;background:rgba(255,251,238,.94);color:#17313a;border:1.5px solid #d9a441;font-size:13px;line-height:1.45;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.28);pointer-events:none;will-change:transform}
+  #argoBubble::after{content:'';position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border-width:7px 7px 0;border-style:solid;border-color:rgba(255,251,238,.94) transparent transparent}
   #cleanExit{display:none;position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:5}
-  body.clean .hud,body.clean #odds,body.clean .bar,body.clean .views,body.clean #status,body.clean #lightingBadge{display:none}
+  body.clean .hud,body.clean #odds,body.clean .bar,body.clean .views,body.clean #status,body.clean #lightingBadge,body.clean #argoBubble,body.clean #interactPrompt{display:none!important}
   body.clean #cleanExit{display:block}
   @media(max-width:640px){.hud{left:12px;top:52px;padding:12px;max-width:calc(100vw - 24px)}.hud h1{font-size:17px}.views{top:8px}#status{right:12px;top:auto;bottom:calc(112px + env(safe-area-inset-bottom))}#odds{right:12px;top:auto;bottom:calc(156px + env(safe-area-inset-bottom));width:min(300px,calc(100vw - 24px))}#lightingBadge{display:none}}
 </style>
@@ -59,6 +61,7 @@
 <div id="lightingBadge">光影 …</div>
 <button id="cleanExit">離開淨景</button>
 <div id="interactPrompt" role="status"></div>
+<div id="argoBubble" aria-live="polite"></div>
 <aside id="odds" aria-label="即時賠率牌">
   <h2>賠率即情報</h2>
   <p id="matchup">沙灘巨蟹（重甲） vs 熱浪鬣犬（高速）</p>
@@ -582,7 +585,53 @@ document.querySelector('.bar').addEventListener('click', (event) => {
 // ---- 全服共用資產（相對路徑零複製，全部降級保護）----
 // PBR 貼圖、情報商阿爾戈、雕花火盆皆為增強層：載入失敗保留 Canvas 貼圖與程序化幾何，不黑畫面。
 const sharedFx = { argo: null, argoBaseY: 0 };
-if (typeof window !== 'undefined') window.__F007_SHARED__ = { pbr: 0, argo: false, braziers: 0, env: 0, chamber: chamberOpen, chipBoxClaimed };
+if (typeof window !== 'undefined') window.__F007_SHARED__ = { pbr: 0, argo: false, argoBubble: false, braziers: 0, env: 0, chamber: chamberOpen, chipBoxClaimed };
+
+// 阿爾戈對話氣泡：3D 頭頂座標投影到 2D 螢幕，台詞隨異常聲浪與密室三幕切換。
+// 純 HTML 覆蓋層、零 3D 渲染負擔；走近 18m 內才顯示，鳥瞰／密室／淨景自動隱藏。
+const argoBubbleEl = document.querySelector('#argoBubble');
+const argoHeadPos = new THREE.Vector3();
+const argoProjPos = new THREE.Vector3();
+let argoBubbleLine = '';
+let argoBubbleVisible = false;
+function getArgoLine() {
+  if (chamberStory.act >= 4) return '🐭 阿爾戈：幹得漂亮！這份黑幕情報我收下了，300 VC 拿去下注吧！';
+  if (anomaly) return '🐭 阿爾戈：噓…鬣犬毛色不對勁！快去我背後紫水晶或左邊鐵蓋查查看！';
+  if (chamberStory.act >= 1) return '🐭 阿爾戈：密室裡的染色桶與封蠟帳本，證據要湊齊再查扣喔～';
+  return '🐭 阿爾戈：想買必勝情報嗎？先注意賠率牌的「異常聲浪」，有黑幕喔～';
+}
+function setArgoBubbleVisible(visible) {
+  if (visible === argoBubbleVisible) return;
+  argoBubbleVisible = visible;
+  argoBubbleEl.style.display = visible ? 'block' : 'none';
+  if (typeof window !== 'undefined' && window.__F007_SHARED__) window.__F007_SHARED__.argoBubble = visible;
+}
+function updateArgoBubble() {
+  if (chamberOpen || !sharedFx.argo?.group || document.body.classList.contains('clean')) {
+    setArgoBubbleVisible(false);
+    return;
+  }
+  argoHeadPos.copy(sharedFx.argo.group.position);
+  argoHeadPos.y += 1.95; // 阿爾戈身高 1.58m，氣泡錨點略高於頭頂
+  if (camera.position.distanceTo(argoHeadPos) > 18) {
+    setArgoBubbleVisible(false);
+    return;
+  }
+  argoProjPos.copy(argoHeadPos).project(camera);
+  if (argoProjPos.z > 1 || argoProjPos.z < -1 || Math.abs(argoProjPos.x) > 1.05 || Math.abs(argoProjPos.y) > 1.05) {
+    setArgoBubbleVisible(false); // 在鏡頭背後或畫面外不顯示
+    return;
+  }
+  const line = getArgoLine();
+  if (line !== argoBubbleLine) {
+    argoBubbleLine = line;
+    argoBubbleEl.textContent = line;
+  }
+  const x = (argoProjPos.x * .5 + .5) * innerWidth;
+  const y = (-argoProjPos.y * .5 + .5) * innerHeight;
+  argoBubbleEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -115%)`;
+  setArgoBubbleVisible(true);
+}
 
 function applyPBR(material, prefix, repeatX, repeatY) {
   const loader = new THREE.TextureLoader();
@@ -758,6 +807,7 @@ function animate() {
   else if (shadowMoving && t - lastShadowAt > .25) { renderer.shadowMap.needsUpdate = true; lastShadowAt = t; }
   updateExplore(dt);
   if (!explore.on) controls.update();
+  updateArgoBubble(); // 相機定位完成後再投影，氣泡才跟得準
   lighting.render();
 }
 animate();
