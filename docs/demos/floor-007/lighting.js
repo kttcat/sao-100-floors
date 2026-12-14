@@ -9,6 +9,18 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
   let coast = null;      // { render(), resize(), setNight() }
   let pipeline = null;   // aincrad 降級管線
   let night = false;
+  // 線性光管線（041 coastLight 規格）：coast 合成 shader 自帶 gamma＋白牆曲線，
+  // 主場景必須以 NoToneMapping 純線性繪入 RT，否則 ACES 先壓一次、合成再壓一次會色偏。
+  // 降級直繪／aincrad 時切回 ACES。切換須標記材質重編譯，否則舊 program 沿用舊 tone mapping。
+  const savedToneMapping = renderer.toneMapping;
+  const applyToneMapping = (value) => {
+    if (renderer.toneMapping === value) return;
+    renderer.toneMapping = value;
+    scene.traverse((o) => {
+      if (!o.material) return;
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; });
+    });
+  };
   const setBadge = (text, state) => {
     if (badgeEl) badgeEl.textContent = text;
     if (typeof window !== 'undefined') window.__F007_LIGHTING__ = state;
@@ -139,7 +151,7 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
   } else {
     setBadge('光影載入中…', 'loading');
     initCoast()
-      .then((c) => { coast = c; setBadge('光影 coast ON', 'coast'); })
+      .then((c) => { coast = c; applyToneMapping(0); setBadge('光影 coast ON', 'coast'); }) // 0 = THREE.NoToneMapping（線性光）
       .catch((err) => {
         console.warn('[floor-007] coast 光影接入失敗，降級 aincrad 管線', err);
         return initAincrad().then((p) => { pipeline = p; setBadge('光影 ON', 'on'); });
@@ -147,6 +159,7 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
       .catch((err) => {
         console.warn('[floor-007] aincrad-lighting 接入失敗，降級直繪', err);
         coast = null; pipeline = null;
+        applyToneMapping(savedToneMapping);
         setBadge('光影 fallback', 'fallback');
       });
   }
@@ -166,6 +179,7 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
         catch (err) {
           console.warn('[floor-007] coast render 失敗，降級直繪', err);
           coast = null;
+          applyToneMapping(savedToneMapping);
           renderer.setRenderTarget(null);
           setBadge('光影 fallback', 'fallback');
         }

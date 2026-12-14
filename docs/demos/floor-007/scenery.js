@@ -238,6 +238,10 @@ export function buildSea(THREE, mat, mesh, scene) {
         float foamBand = smoothstep(26.0, 2.0, shoreD) * smoothstep(-4.0, 3.0, shoreD);
         float foamWave = .5 + .5 * sin(shoreD * 1.35 - uSeaTime * 1.7 + sin(vSeaWorld.x * .23) * 2.2);
         float foam = foamBand * smoothstep(.62, .95, foamWave);
+        // 岸緣蕾絲泡沫：貼著護岸石階（shoreD≈0）的呼吸白邊＋第二道碎浪，隨時間漲退淡出。
+        float lace = smoothstep(3.2, .4, abs(shoreD - 1.1 - sin(uSeaTime * .9 + vSeaWorld.x * .05) * .8));
+        float laceBreak = .55 + .45 * sin(vSeaWorld.x * .9 + sin(vSeaWorld.x * .21) * 3.0 - uSeaTime * 1.3);
+        foam = max(foam, lace * laceBreak * .8);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.98, 1.0, 1.0), foam * .75);`);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uSeaTime;')
@@ -892,11 +896,15 @@ export function buildLifeProps(THREE, scene, createGeometryBaker) {
     baker.add(new THREE.SphereGeometry(.34,8,6),{matrix:M(x,.72,z),color:cols[i%cols.length]}); // 紅花團
     baker.add(new THREE.BoxGeometry(1.5,.18,.8),{matrix:M(side*6.6,.09,z+.6),color:0xe6c19c}); // 門階
   }
-  // 曬衣繩：大道兩側跨繩＋彩衣（懸鏈下垂近似）
-  for(let line=0;line<6;line++){ const z=-44+line*2.2;
-    for(let s=0;s<9;s++){ const t=s/8, x=-6.4+t*12.8, y=4.3-Math.sin(t*Math.PI)*.55;
-      baker.add(new THREE.BoxGeometry(1.55,.05,.05),{matrix:M(x,y,z,0,0,Math.cos(t*Math.PI)*-.16),color:0x8a6847});
-      if(s%2===0) baker.add(new THREE.BoxGeometry(.85,1.05,.05),{matrix:M(x,y-.55,z),color:cols[(line+s)%cols.length]});
+  // 曬衣繩：移出迎賓大道正中央，改掛大道兩側巷弄（x=±10.5，沿 z 向），不擋賭場視線。
+  // 繩段沿 z 懸鏈下垂，彩衣薄片轉 90° 面向大道；支柱落地，避免懸空感。
+  for(const side of [-1,1]) for(let line=0;line<3;line++){
+    const x=side*10.5, z0=-44+line*4.2;
+    for(const pz of [z0,z0+3.6])
+      baker.add(new THREE.CylinderGeometry(.06,.08,3.9,7),{matrix:M(x,1.95,pz),color:0x8a6847});
+    for(let s=0;s<7;s++){ const t=s/6, z=z0+t*3.6, y=3.85-Math.sin(t*Math.PI)*.45;
+      baker.add(new THREE.BoxGeometry(.05,.05,.62),{matrix:M(x,y,z,0,Math.cos(t*Math.PI)*.14,0),color:0x8a6847});
+      if(s%2===1) baker.add(new THREE.BoxGeometry(.05,.95,.8),{matrix:M(x,y-.5,z),color:cols[(line+s+(side>0?3:0))%cols.length]});
     } }
   // 牆腳污漬貼片（鬥技場外圈＋賭場基座）
   for(let i=0;i<40;i++){ const a=i/40*Math.PI*2;
