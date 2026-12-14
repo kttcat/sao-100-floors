@@ -29,6 +29,8 @@
   #saoHud .meta{font-size:12px;margin-top:4px}
   body.clean #saoHud{display:none}
   @media(max-width:640px){#saoHud{display:none}}
+  #interactPrompt{display:none;position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;color:#fff;background:rgba(20,44,54,.82);border:1px solid rgba(255,209,102,.75);border-radius:999px;padding:9px 16px;font-size:14px;font-weight:650;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.28)}
+  #interactPrompt.show{display:block}
   #cleanExit{display:none;position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:5}
   body.clean .hud,body.clean #odds,body.clean .bar,body.clean .views,body.clean #status,body.clean #lightingBadge{display:none}
   body.clean #cleanExit{display:block}
@@ -56,6 +58,7 @@
 <div id="saoHud" aria-label="SAO HUD"><span class="name">kttcat</span><span class="lv">Lv.15 ・ Floor 007</span><div class="hpbar"><div class="hpfill" id="hpFill"></div></div><div class="meta">HP <span id="hpText">842</span>/1000 ・ <span id="hudCol">500</span> Col</div></div>
 <div id="lightingBadge">光影 …</div>
 <button id="cleanExit">離開淨景</button>
+<div id="interactPrompt" role="status"></div>
 <aside id="odds" aria-label="即時賠率牌">
   <h2>賠率即情報</h2>
   <p id="matchup">沙灘巨蟹（重甲） vs 熱浪鬣犬（高速）</p>
@@ -274,6 +277,26 @@ const chamberFx = buildChamber(THREE, mat, tex, mesh, scene);
 const chamber = chamberFx.group;
 const { hatch, hatchRing, secretCrystal, chipBox, chipBoxLid, dyeBarrels, ledger } = chamberFx;
 const chamberStory = createChamberStory();
+// 密室靠近互動浮標：紫水晶上方菱形浮標上下漂浮，鏡頭靠近時跳出互動提示。
+const chamberMarker = mesh(new THREE.OctahedronGeometry(.34),
+  new THREE.MeshStandardMaterial({ color: 0xa832ff, emissive: 0x7b1fa2, emissiveIntensity: 1.8, roughness: .25 }),
+  secretCrystal.position.x, 4.35, secretCrystal.position.z);
+chamberMarker.castShadow = false;
+const interactPromptEl = document.querySelector('#interactPrompt');
+let promptFrame = 0;
+function updateInteractPrompt(t) {
+  chamberMarker.position.y = 4.35 + Math.sin(t * 2.6) * .22;
+  chamberMarker.rotation.y = t * 2.2;
+  chamberMarker.visible = !chamberOpen;
+  if ((promptFrame++ & 7) !== 0) return; // 提示判斷降頻，每 8 幀一次
+  const nearCrystal = camera.position.distanceTo(secretCrystal.position) < 20;
+  const nearHatch = camera.position.distanceTo(hatch.position) < 16;
+  const show = !chamberOpen && (nearCrystal || nearHatch);
+  interactPromptEl.classList.toggle('show', show);
+  if (show) interactPromptEl.textContent = explore.on
+    ? '🕵️ 暗門機關水晶：點擊潛入地下密室（或按 U）'
+    : '🕵️ 發現暗門機關：點擊紫水晶／金環潛入地下密室';
+}
 
 let chamberOpen = false;
 let chipBoxClaimed = false;
@@ -712,6 +735,7 @@ function animate() {
     try { sharedFx.argo.update?.(dt, t); } catch { /* rig update 為增強層 */ }
   }
   chamberFx.update(t, chipBoxClaimed);
+  updateInteractPrompt(t);
   seaFx.update(t);
   skyFx.update(dt);
   monsters.update(t, state, anomaly);
