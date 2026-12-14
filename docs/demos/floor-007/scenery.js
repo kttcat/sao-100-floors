@@ -126,7 +126,8 @@ export function buildPalms(THREE, mat, mesh, scene) {
 export function buildSea(THREE, mat, mesh, scene) {
   const geo = new THREE.PlaneGeometry(440, 190, 72, 28);
   geo.rotateX(-Math.PI / 2);
-  const sea = mesh(geo, mat.sea, 0, -0.18, 122);
+  // 海面北緣停在 z=70（沙灘外緣內側），基準高度壓到 -0.32，避免浪峰穿出沙灘（y=-0.05）。
+  const sea = mesh(geo, mat.sea, 0, -0.32, 165);
   sea.castShadow = false;
   const base = geo.attributes.position.array.slice();
 
@@ -152,9 +153,13 @@ export function buildSea(THREE, mat, mesh, scene) {
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const x = base[i * 3], z = base[i * 3 + 2];
-        p.setY(i, Math.sin(x * .11 + t * 1.15) * .16 + Math.cos(z * .17 + t * .8) * .13);
+        // 近岸浪高漸入（世界 z 78→105）：岸邊浪峰最高約 -0.22，永遠低於沙灘面，不穿模。
+        const shore = Math.min(1, Math.max(0, (165 + z - 78) / 27));
+        const fade = shore * shore * (3 - 2 * shore);
+        p.setY(i, (Math.sin(x * .11 + t * 1.15) * .16 + Math.cos(z * .17 + t * .8) * .13) * fade);
       }
       p.needsUpdate = true;
+      geo.computeVertexNormals(); // 法線跟著浪走，海面反光才會動
       if (mat.sea.map) { mat.sea.map.offset.x = t * .008; mat.sea.map.offset.y = t * .005; }
       foam.forEach((f, i) => { f.position.z = 84 + i * 5.5 + Math.sin(t * .7 + i * 1.4) * 1.5; f.material.opacity = .26 + Math.sin(t * .7 + i) * .1; });
       sparkles.material.opacity = .5 + Math.sin(t * 2.2) * .28;
@@ -399,4 +404,95 @@ export function buildChips(THREE, scene) {
       if (!alive) chips.visible = false;
     }
   };
+}
+
+// 天空球：漸層天幕取代單色背景，海平線不再硬切；日夜平滑過渡，含太陽光暈。
+export function buildSky(THREE, scene) {
+  const uniforms = {
+    mixNight: { value: 0 },
+    sunDir: { value: new THREE.Vector3(45, 70, 25).normalize() }
+  };
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms,
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vDir; uniform float mixNight; uniform vec3 sunDir;
+      void main(){
+        float h = clamp(vDir.y, -0.08, 1.0);
+        vec3 day = mix(vec3(0.87,0.96,0.95), vec3(0.20,0.52,0.78), pow(max(h,0.0), 0.55));
+        vec3 night = mix(vec3(0.16,0.29,0.40), vec3(0.03,0.09,0.20), pow(max(h,0.0), 0.6));
+        vec3 col = mix(day, night, mixNight);
+        float sun = pow(max(dot(normalize(vDir), sunDir), 0.0), 90.0);
+        col += vec3(1.0,0.85,0.55) * sun * (1.0 - mixNight) * 0.55;
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 16), skyMat);
+  sky.renderOrder = -1; sky.castShadow = false; sky.receiveShadow = false;
+  scene.add(sky);
+  let target = 0;
+  return {
+    sky,
+    setNight(night) { target = night ? 1 : 0; },
+    update(dt) { uniforms.mixNight.value += (target - uniforms.mixNight.value) * Math.min(1, dt * 1.6); }
+  };
+}
+
+// 高台大道：鬥技場北出口到大賭場階梯的抬高迎賓大道，石欄＋水晶燈柱＋藍色中軸。
+export function buildTerraceAvenue(THREE, mat, mesh, scene) {
+  const g = new THREE.Group(); scene.add(g);
+  mesh(new THREE.BoxGeometry(12, .55, 10), mat.stone, 0, .28, -38.5, g);          // 高台台面
+  mesh(new THREE.BoxGeometry(3.2, .08, 9.6), mat.cobalt, 0, .6, -38.5, g);        // 藍色中軸地毯
+  for (const sx of [-6.05, 6.05]) mesh(new THREE.BoxGeometry(.18, .62, 10), mat.gold, sx, .3, -38.5, g);
+  for (let s = 0; s < 3; s++)                                                      // 南端三階梯
+    mesh(new THREE.BoxGeometry(8 - s * .8, .18, .9), mat.stone, 0, .46 - s * .18, -33.1 + s * .85, g);
+  for (const sx of [-5.7, 5.7]) {                                                  // 兩側石欄
+    for (let i = 0; i <= 5; i++)
+      mesh(new THREE.CylinderGeometry(.11, .14, .95, 8), mat.white, sx, 1.02, -43 + i * 1.8, g);
+    const rail = mesh(new THREE.CylinderGeometry(.07, .07, 9.2, 8), mat.white, sx, 1.52, -38.5, g);
+    rail.rotation.x = Math.PI / 2;
+  }
+  for (const sx of [-5.2, 5.2]) for (const sz of [-42.6, -34.6]) {                 // 四角水晶燈柱（夜賽隨 mat.crystal 亮起）
+    mesh(new THREE.CylinderGeometry(.09, .12, 2.2, 8), mat.iron, sx, 1.65, sz, g);
+    mesh(new THREE.OctahedronGeometry(.34), mat.crystal, sx, 2.95, sz, g);
+  }
+  for (const sx of [-4.4, 4.4]) {                                                  // 花槽綠球
+    mesh(new THREE.BoxGeometry(1.6, .55, 1.6), mat.white, sx, .83, -38.5, g);
+    mesh(new THREE.SphereGeometry(.72, 14, 10), mat.palm, sx, 1.45, -38.5, g);
+  }
+  return g;
+}
+
+// 陽傘木棧道：南側海濱東西向棧道＋連接噴泉的木步道，陽傘與躺椅沿岸排開。
+export function buildBoardwalk(THREE, mat, mesh, scene) {
+  const g = new THREE.Group(); scene.add(g);
+  const dummy = new THREE.Object3D();
+  const planks = new THREE.InstancedMesh(new THREE.BoxGeometry(1.86, .14, 4.8), mat.trunk, 64);
+  let n = 0;
+  for (let x = -42; x <= 42 && n < 43; x += 2) {                                   // 東西向主棧道 z=62
+    dummy.position.set(x, .34, 62); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+    planks.setMatrixAt(n++, dummy.matrix);
+  }
+  for (let z = 47; z <= 59 && n < 64; z += 2) {                                    // 北接噴泉步道 x=0
+    dummy.position.set(0, .34, z); dummy.rotation.set(0, Math.PI / 2, 0); dummy.updateMatrix();
+    planks.setMatrixAt(n++, dummy.matrix);
+  }
+  planks.count = n; planks.receiveShadow = true; g.add(planks);
+  for (const sz of [59.9, 64.1]) {                                                 // 棧道邊樑
+    mesh(new THREE.BoxGeometry(86, .3, .35), mat.trunk, 0, .18, sz, g);
+  }
+  const canopyMats = [mat.cobalt, mat.white, mat.banner];
+  [-35, -21, -7, 7, 21, 35].forEach((x, i) => {                                    // 陽傘＋躺椅
+    const z = 67.5;
+    mesh(new THREE.CylinderGeometry(.06, .06, 2.9, 8), mat.white, x, 1.45, z, g);
+    const canopy = mesh(new THREE.ConeGeometry(2.3, .85, 10), canopyMats[i % 3], x, 3.05, z, g);
+    canopy.castShadow = true;
+    mesh(new THREE.SphereGeometry(.16, 10, 8), mat.gold, x, 3.6, z, g);
+    for (const dx of [-1.1, 1.1]) {
+      const chair = mesh(new THREE.BoxGeometry(.85, .14, 2), mat.white, x + dx, .32, z + 1.6, g);
+      chair.rotation.x = -.32;
+    }
+  });
+  return g;
 }

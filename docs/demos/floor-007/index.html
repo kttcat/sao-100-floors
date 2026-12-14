@@ -77,7 +77,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTextures } from './textures.js';
-import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips } from './scenery.js';
+import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk } from './scenery.js';
 import { createFloorLighting } from './lighting.js';
 
 // 共用資產只用相對路徑引用，不複製進本樓層目錄（輕量化紅線）。
@@ -154,6 +154,9 @@ function mesh(geometry, material, x = 0, y = 0, z = 0, parent = scene) {
 
 // 海與沙灘（scenery.js：波浪海面＋白浪＋閃光）。
 const seaFx = buildSea(THREE, mat, mesh, scene);
+const skyFx = buildSky(THREE, scene); // 漸層天空球取代單色背景
+buildTerraceAvenue(THREE, mat, mesh, scene); // 賭場前高台大道
+buildBoardwalk(THREE, mat, mesh, scene);     // 南側陽傘木棧道
 const ground = mesh(new THREE.CircleGeometry(90, 72), mat.beach, 0, -0.05, 0);
 ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
 
@@ -525,6 +528,7 @@ document.querySelector('.bar').addEventListener('click', (event) => {
     mat.windowGlow.emissiveIntensity = state.night ? 1.9 : .12;
     braziers.forEach(b => b.light.intensity = state.night ? 55 : 0);
     lighting.setNight(state.night);
+    skyFx.setNight(state.night);
     applyEnvIntensity(state.night ? .25 : 1); // 夜賽壓低天空環境光，避免金屬在夜裡過亮
     btn.textContent = state.night ? '切換日賽' : '切換夜賽';
     setStatus(state.night ? '夜賽：水晶燈串與火盆暖光' : '日賽：常夏烈日');
@@ -654,7 +658,7 @@ function applyEnvIntensity(factor) {
   });
 }
 async function loadSkyEnvironment() {
-  if (new URLSearchParams(location.search).get('eco') === '1') return;
+  if (ecoMode) return;
   try {
     const { RGBELoader } = await import('three/addons/loaders/RGBELoader.js');
     new RGBELoader().load(SHARED.skyHdr, (hdr) => {
@@ -701,6 +705,7 @@ function animate() {
     if (chipBox && !chipBoxClaimed) chipBox.material.emissiveIntensity = .34 + Math.sin(t * 3.2) * .14;
   }
   seaFx.update(t);
+  skyFx.update(dt);
   weather.update(t, dt, state.rain);
   gulls.update(t, state.rain);
   audience.update(t, dt);
