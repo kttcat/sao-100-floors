@@ -161,3 +161,60 @@ export function buildSea(THREE, mat, mesh, scene) {
     }
   };
 }
+
+// 雲朵與驟雨：常夏驟雨說來就來——雲團漂移、雨絲粒子、驟雨時雲色轉灰。
+export function buildWeather(THREE, mesh, scene) {
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: .92 });
+  const clouds = [];
+  for (let i = 0; i < 9; i++) {
+    const g = new THREE.Group();
+    const puffs = 4 + (i % 3);
+    for (let p = 0; p < puffs; p++) {
+      const s = mesh(new THREE.SphereGeometry(2.6 + ((i + p) % 3) * 1.1, 14, 10), cloudMat,
+        p * 3.1 - puffs * 1.5, Math.sin(p * 1.7 + i) * .7, Math.cos(p * 2.3) * 1.4, g);
+      s.scale.y = .55; s.castShadow = false; s.receiveShadow = false;
+    }
+    g.position.set(-110 + i * 27, 38 + (i % 3) * 5, -70 + (i % 4) * 34);
+    scene.add(g);
+    clouds.push({ group: g, speed: .55 + (i % 4) * .18 });
+  }
+  const RAIN = 2600;
+  const rainGeo = new THREE.BufferGeometry();
+  const rainPos = new Float32Array(RAIN * 3);
+  for (let i = 0; i < RAIN; i++) {
+    rainPos[i * 3] = (Math.random() - .5) * 130;
+    rainPos[i * 3 + 1] = Math.random() * 42;
+    rainPos[i * 3 + 2] = (Math.random() - .5) * 130;
+  }
+  rainGeo.setAttribute('position', new THREE.Float32BufferAttribute(rainPos, 3));
+  const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({
+    color: 0xcfe9f5, size: .42, transparent: true, opacity: .65
+  }));
+  rain.visible = false;
+  scene.add(rain);
+  return {
+    clouds, rain, cloudMat,
+    setRain(on) {
+      rain.visible = on;
+      cloudMat.color.set(on ? 0x9fb2bd : 0xffffff);
+      cloudMat.opacity = on ? .97 : .92;
+    },
+    update(t, dt, raining) {
+      clouds.forEach(c => {
+        c.group.position.x += c.speed * dt * (raining ? 2.1 : 1);
+        if (c.group.position.x > 135) c.group.position.x = -135;
+      });
+      if (raining) {
+        const p = rainGeo.attributes.position;
+        for (let i = 0; i < RAIN; i++) {
+          let y = p.getY(i) - dt * 34;
+          if (y < 0) y = 42;
+          p.setY(i, y);
+          p.setX(i, p.getX(i) + dt * 3.2);
+          if (p.getX(i) > 65) p.setX(i, -65);
+        }
+        p.needsUpdate = true;
+      }
+    }
+  };
+}
