@@ -51,6 +51,18 @@
   #status{left:50%;right:auto;top:12px;transform:translateX(-50%);background:rgba(16,42,58,.5);color:#fff;font-size:12px;padding:6px 12px;backdrop-filter:blur(8px);max-width:min(520px,calc(100vw - 220px));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #saoHud{top:44px;transform:scale(.82);transform-origin:top left;opacity:.92}
   @media(max-width:640px){#status{max-width:calc(100vw - 24px);top:52px}.hud h1{font-size:14px}}
+
+  /* === 41 層極簡抽屜介面（upgraded 版整合，抽屜 class 對齊現行 body.drawer） === */
+  .hud{background:none!important;border:none!important;box-shadow:none!important;padding:6px 8px!important}
+  .hud h1{font:600 22px Georgia,"Noto Sans TC",serif!important;letter-spacing:.04em}
+  .views{background:rgba(11,41,71,.78);padding:4px;border:1px solid rgba(255,255,255,.35)}
+  .views button{background:transparent!important;color:#fff!important;border:none!important;min-height:34px!important;padding:7px 13px!important}
+  .views button.active,.views button:hover{background:#fff8e6!important;color:#143b5c!important}
+  #topCapsule{right:18px;top:16px;gap:4px;background:rgba(11,41,71,.78);padding:4px;border:1px solid rgba(255,255,255,.35);border-radius:999px;backdrop-filter:blur(10px)}
+  #topCapsule button{background:transparent;color:#fff;border:none;min-height:34px;padding:6px 13px}
+  #topCapsule button:hover{background:#fff8e6;color:#143b5c}
+  #status{left:auto;right:18px;top:62px;transform:none;background:rgba(11,41,71,.72);color:#fff8e6;border:1px solid rgba(255,255,255,.25)}
+  @media(max-width:640px){#status{top:104px;right:12px}.hud h1{font-size:16px!important}}
 </style>
 <script type="importmap">
 {"imports":{"three":"../floor-041/three.module.min.js"}}
@@ -242,7 +254,7 @@ const monsters = buildMonsters(THREE, mat, mesh, scene); // 巨蟹 vs 鬣犬入�
 const grounding = buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBaker); // 懸鏈線彩旗＋腳底陰影貼花（接地 B 包）
 buildBakedArchitecture(THREE, scene, createGeometryBaker); // baker 手刻：石塊牆／拱肋／條紋棚／屋簷線腳（合併 1 draw call）
 buildLifeProps(THREE, scene, createGeometryBaker); // 生活小物：窗框／花盆／門階／曬衣繩／牆腳污漬（烘焙合併）
-buildTerrainTerraces(THREE, mat, mesh, scene); // 三層高差：護岸石階＋台地環＋賭場台階
+buildTerrainTerraces(THREE, mat, mesh, scene, createGeometryBaker); // 三層高差：護岸石階＋台地環＋賭場台階
 const ground = mesh(new THREE.CircleGeometry(90, 72), mat.beach, 0, -0.05, 0);
 ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
 

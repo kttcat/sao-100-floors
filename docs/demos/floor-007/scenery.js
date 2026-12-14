@@ -854,13 +854,23 @@ export function buildBakedArchitecture(THREE, scene, createGeometryBaker) {
   const V = THREE.Vector3;
   for (const side of [-1, 1]) {
     const shape = (u, v) => new V(
-      side * 9.5 + (u - .5) * 5.5,
-      3.7 - .9 * v - .18 * Math.sin(v * Math.PI) - .12 * Math.sin(u * Math.PI) * v,
-      -42 + v * 2.6);
-    for (let j = 0; j < 10; j++) for (let l = 0; l < 6; l++) {
-      const u0 = j / 10, u1 = (j + 1) / 10, v0 = l / 6, v1 = (l + 1) / 6;
-      awningBaker.addPanel(shape(u0, v0), shape(u1, v0), shape(u1, v1), shape(u0, v1),
-        { color: j % 2 ? 0xfff4d8 : 0x2456a6, shade: .94 + .06 * Math.cos(l) });
+      side * 9.5 + (u - 5) * .56,
+      3.75 - .88 * v - .18 * Math.sin(v * Math.PI) - .13 * Math.sin(Math.PI * u / 10) * v + .02 * Math.cos(u * Math.PI * 2),
+      -42.2 + v * 2.65);
+    const hem = (u, h) => { // 波浪下擺（upgraded 版 scallop hem）
+      const pt = shape(u, 1), frac = u - Math.floor(u);
+      pt.y -= h * (.16 + .12 * Math.sqrt(Math.max(0, 1 - (2 * frac - 1) ** 2)));
+      pt.z += h * .05; return pt;
+    };
+    for (let j = 0; j < 10; j++) for (let k = 0; k < 4; k++) {
+      const u0 = j + k / 4, u1 = j + (k + 1) / 4;
+      for (let l = 0; l < 6; l++) {
+        const v0 = l / 6, v1 = (l + 1) / 6;
+        awningBaker.addPanel(shape(u0, v0), shape(u1, v0), shape(u1, v1), shape(u0, v1),
+          { color: j % 2 ? 0xfff4d8 : 0x2456a6, shade: .95 + .05 * Math.sin(k) });
+      }
+      awningBaker.addPanel(hem(u0, 0), hem(u1, 0), hem(u1, 1), hem(u0, 1),
+        { color: j % 2 ? 0xfff4d8 : 0x2456a6, shade: .9 });
     }
     // 支柱落地，棚面不再懸空
     for (const px of [-2.6, 2.6]) awningBaker.add(new THREE.CylinderGeometry(.07, .09, 2.85, 8),
@@ -898,16 +908,24 @@ export function buildLifeProps(THREE, scene, createGeometryBaker) {
 
 // 地形三層高差：南側石階護岸（廣場→沙灘→海）＋鬥技場外圈階梯台地＋賭場南側台階，
 // 消除圓餅平地感；全部程序化幾何，不抬升既有玩法座標。
-export function buildTerrainTerraces(THREE, mat, mesh, scene) {
+export function buildTerrainTerraces(THREE, mat, mesh, scene, createGeometryBaker) {
   const g = new THREE.Group(); scene.add(g);
   // 南側護岸三階：z 68→80 逐階下降，石塊色階靠材質風化＋接地 AO。
-  const steps = [[68.5, .62], [72.5, .42], [76.5, .22]];
-  for (const [z, h] of steps) {
-    const step = mesh(new THREE.BoxGeometry(150, h, 4.2), mat.stone, 0, h / 2 - .05, z, g);
-    step.castShadow = false;
+  // 護岸石階：逐塊凹凸石塊烘焙合併（upgraded 版工法），逐層壓暗消除圓餅平貼感。
+  if (createGeometryBaker) {
+    const baker = createGeometryBaker(THREE);
+    const M = (x, y, z) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
+      new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+    const stones = [0xe9cba0, 0xf2d6aa, 0xe6c19c, 0xcfaf94, 0xf6e4c7];
+    for (let row = 0; row < 3; row++) {
+      const shade = [.64, .82, 1][row], y = -.12 + row * .32, z = 71.2 - row * 1.15;
+      for (let x = -46; x <= 46; x += 1.85) {
+        const c = new THREE.Color(stones[(Math.abs(Math.floor(x)) + row) % stones.length]).multiplyScalar(shade);
+        baker.add(new THREE.BoxGeometry(1.82, .34, 1.22), { matrix: M(x, y, z), color: c.getHex() });
+      }
+    }
+    const seawall = baker.build({ roughness: .92 }); seawall.name = 'seawallSteps'; g.add(seawall);
   }
-  for (let x = -72; x <= 72; x += 6) // 護岸石塊縫：凹凸交錯小石墩
-    mesh(new THREE.BoxGeometry(2.6, .5, .5), mat.stone, x + ((x / 6) % 2) * 1.4, .28, 70.6, g).castShadow = false;
   // 鬥技場外圈兩層台地環（r 40.5 / 44），南北大道缺口留通路感靠低高度不擋探索。
   for (const [r, h] of [[40.5, .5], [44.5, .28]]) {
     const ring = mesh(new THREE.CylinderGeometry(r, r + .6, h, 72, 1, true), mat.stone, 0, h / 2 - .04, 0, g);
