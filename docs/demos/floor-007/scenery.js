@@ -1,0 +1,163 @@
+// 場景精細化：大賭場改造、聖托里尼階梯白屋、彎曲棕櫚、波光海面。
+// 全部程序化幾何＋Canvas 貼圖，無新增模型／圖片檔。
+
+// 大賭場（北側地標）：八角主體、拱形列柱、發光彩窗、階梯入口、鈷藍圓頂＋金色頂尖、雙尖塔。
+export function buildCasino(THREE, mat, mesh) {
+  const casino = new THREE.Group();
+  casino.position.set(0, 0, -58);
+  const crystalLights = [];
+
+  mesh(new THREE.CylinderGeometry(12.5, 13.5, 1.2, 8), mat.stone, 0, .6, 0, casino); // 基座
+  mesh(new THREE.CylinderGeometry(11, 12, 10, 8), mat.white, 0, 6.2, 0, casino);    // 八角主體
+  mesh(new THREE.CylinderGeometry(11.6, 11.6, .8, 8), mat.stone, 0, 11.5, 0, casino); // 簷口
+
+  // 拱形列柱：南面（朝鬥技場）一排柱＋半圓拱，入口在中央。
+  for (let i = -3; i <= 3; i++) {
+    if (i === 0) continue;
+    mesh(new THREE.CylinderGeometry(.42, .5, 7.4, 10), mat.stone, i * 2.6, 4.9, 11.4, casino);
+    mesh(new THREE.BoxGeometry(1.15, .5, 1.15), mat.stone, i * 2.6, 8.85, 11.4, casino);
+  }
+  for (let i = -3; i < 3; i++) {
+    const arch = mesh(new THREE.TorusGeometry(1.3, .3, 8, 16, Math.PI), mat.stone, i * 2.6 + 1.3, 8.6, 11.4, casino);
+    arch.rotation.z = 0;
+  }
+  // 中央拱門＋發光彩窗（夜賽亮起，配合 Bloom）。
+  const doorArch = mesh(new THREE.TorusGeometry(1.9, .42, 8, 20, Math.PI), mat.cobalt, 0, 6.4, 11.5, casino);
+  doorArch.rotation.z = 0;
+  mesh(new THREE.BoxGeometry(3.4, 5.6, .3), mat.windowGlow, 0, 3.6, 11.35, casino);
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2 + Math.PI / 8;
+    const win = mesh(new THREE.PlaneGeometry(1.7, 3.4), mat.windowGlow, Math.cos(a) * 11.35, 7.4, Math.sin(a) * 11.35, casino);
+    win.rotation.y = -a + Math.PI / 2;
+    const frame = mesh(new THREE.TorusGeometry(.95, .14, 6, 14, Math.PI), mat.cobalt, Math.cos(a) * 11.4, 9.1, Math.sin(a) * 11.4, casino);
+    frame.rotation.y = -a + Math.PI / 2;
+  }
+  // 階梯入口：五階向南展開。
+  for (let s = 0; s < 5; s++) {
+    mesh(new THREE.BoxGeometry(9 - s * .7, .42, 1.15), mat.stone, 0, .21 + s * .42, 15.6 - s * 1.05, casino);
+  }
+  // 鈷藍圓頂＋金色頂尖、雙尖塔。
+  mesh(new THREE.SphereGeometry(8.5, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), mat.cobalt, 0, 11.9, 0, casino);
+  mesh(new THREE.CylinderGeometry(.16, .3, 2.6, 8), mat.gold, 0, 21.2, 0, casino);
+  mesh(new THREE.SphereGeometry(.62, 14, 10), mat.gold, 0, 22.7, 0, casino);
+  for (const sx of [-10.5, 10.5]) {
+    mesh(new THREE.CylinderGeometry(1.7, 2, 9, 8), mat.white, sx, 5.7, 0, casino);
+    mesh(new THREE.ConeGeometry(2.3, 5, 8), mat.cobalt, sx, 12.7, 0, casino);
+    mesh(new THREE.SphereGeometry(.4, 10, 8), mat.gold, sx, 15.5, 0, casino);
+  }
+  // 發光水晶燈串（取代霓虹）：夜賽 emissive 拉高。
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * Math.PI * 2;
+    crystalLights.push(mesh(new THREE.OctahedronGeometry(.45), mat.crystal, Math.cos(a) * 13.2, 9.6, Math.sin(a) * 13.2, casino));
+  }
+  return { group: casino, crystalLights };
+}
+
+// 聖托里尼階梯白屋：錯落平頂、藍門拱窗立面貼圖、露台、部分鈷藍小圓頂。
+export function buildHouses(THREE, mat, mesh, scene) {
+  let placed = 0;
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2 + .12;
+    if (Math.sin(a) > .68) continue;            // 南側留海濱
+    if (Math.sin(a) < -.86) continue;           // 北側留大賭場
+    const r = 52 + (i % 3) * 7;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const g = new THREE.Group();
+    g.position.set(x, 0, z); g.rotation.y = -a + Math.PI / 2;
+    scene.add(g);
+    const w = 7.5 + (i % 3), d = 6.5, h1 = 4.6 + (i % 4) * 1.1;
+    const bodyMats = [mat.white, mat.white, mat.white, mat.white, mat.facade, mat.white];
+    mesh(new THREE.BoxGeometry(w, h1, d), bodyMats, 0, h1 / 2, 0, g);
+    // 二層錯落＋露台欄板
+    const w2 = w * .68, h2 = 3.2 + (i % 3) * .8;
+    mesh(new THREE.BoxGeometry(w2, h2, d * .72), bodyMats, -w * .1, h1 + h2 / 2, -.4, g);
+    mesh(new THREE.BoxGeometry(w, .5, .28), mat.white, 0, h1 + .25, d / 2 - .14, g);
+    mesh(new THREE.BoxGeometry(w * .9, .35, d * .9), mat.stone, 0, h1 + .05, 0, g);
+    if (i % 3 === 0) {
+      mesh(new THREE.SphereGeometry(w2 * .42, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat.cobalt, -w * .1, h1 + h2, -.4, g);
+    } else {
+      mesh(new THREE.BoxGeometry(w2 + .6, .4, d * .72 + .6), mat.roof, -w * .1, h1 + h2 + .2, -.4, g);
+    }
+    placed++;
+  }
+  return placed;
+}
+
+// 棕櫚：彎曲分段樹幹＋下垂弧形葉片＋椰子。
+export function buildPalms(THREE, mat, mesh, scene) {
+  const fronds = [];
+  const leafGeo = new THREE.PlaneGeometry(.85, 5, 1, 7);
+  leafGeo.translate(0, 2.5, 0);
+  const pos = leafGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    pos.setX(i, pos.getX(i) * (1 - y / 6.2));
+    pos.setZ(i, -y * y * .085);
+  }
+  leafGeo.computeVertexNormals();
+  function palm(x, z, s = 1, lean = .1) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z); g.scale.setScalar(s); g.rotation.y = x * .37 + z;
+    scene.add(g);
+    let px = 0, py = 0;
+    for (let seg = 0; seg < 4; seg++) {
+      const segMesh = mesh(new THREE.CylinderGeometry(.2 - seg * .02, .26 - seg * .02, 1.9, 8), mat.trunk, px, py + .95, 0, g);
+      segMesh.rotation.z = -lean * (seg + 1) * .55;
+      px += Math.sin(lean * (seg + 1)) * 1.55; py += 1.78;
+    }
+    for (let i = 0; i < 3; i++) mesh(new THREE.SphereGeometry(.3, 10, 8), mat.trunk, px + Math.cos(i * 2.1) * .42, py - .25, Math.sin(i * 2.1) * .42, g);
+    for (let i = 0; i < 9; i++) {
+      const holder = new THREE.Group();
+      holder.position.set(px, py + .15, 0);
+      holder.rotation.y = i / 9 * Math.PI * 2;
+      g.add(holder);
+      const leaf = mesh(leafGeo, mat.palm, 0, 0, 0, holder);
+      leaf.rotation.x = .92 + (i % 3) * .14;
+      leaf.castShadow = true;
+      fronds.push({ leaf, base: leaf.rotation.x, phase: i * .8 + x });
+    }
+  }
+  [[-34, 38, 1], [34, 38, 1.1], [-46, 22, .9], [46, 22, .95], [-28, 48, 1.15], [28, 48, 1], [-52, 40, .85], [52, 40, .9]]
+    .forEach((p, i) => palm(p[0], p[1], p[2], i % 2 ? .13 : .07));
+  return fronds;
+}
+
+// 海面：分段波浪頂點＋波光貼圖捲動＋岸邊白浪＋閃光點。
+export function buildSea(THREE, mat, mesh, scene) {
+  const geo = new THREE.PlaneGeometry(440, 190, 72, 28);
+  geo.rotateX(-Math.PI / 2);
+  const sea = mesh(geo, mat.sea, 0, -0.18, 122);
+  sea.castShadow = false;
+  const base = geo.attributes.position.array.slice();
+
+  const foam = [];
+  for (let i = 0; i < 3; i++) {
+    const strip = mesh(new THREE.PlaneGeometry(150 - i * 22, 1.6 + i * .7),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .34 - i * .08, depthWrite: false }),
+      0, .04 + i * .015, 84 + i * 5.5);
+    strip.rotation.x = -Math.PI / 2; strip.castShadow = false; strip.receiveShadow = false;
+    foam.push(strip);
+  }
+  const sparkleGeo = new THREE.BufferGeometry();
+  const pts = [];
+  for (let i = 0; i < 420; i++) pts.push((Math.random() - .5) * 300, .12, 92 + Math.random() * 105);
+  sparkleGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const sparkles = new THREE.Points(sparkleGeo,
+    new THREE.PointsMaterial({ color: 0xeafcff, size: .55, transparent: true, opacity: .75 }));
+  scene.add(sparkles);
+
+  return {
+    sea, foam, sparkles,
+    update(t) {
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = base[i * 3], z = base[i * 3 + 2];
+        p.setY(i, Math.sin(x * .11 + t * 1.15) * .16 + Math.cos(z * .17 + t * .8) * .13);
+      }
+      p.needsUpdate = true;
+      if (mat.sea.map) { mat.sea.map.offset.x = t * .008; mat.sea.map.offset.y = t * .005; }
+      foam.forEach((f, i) => { f.position.z = 84 + i * 5.5 + Math.sin(t * .7 + i * 1.4) * 1.5; f.material.opacity = .26 + Math.sin(t * .7 + i) * .1; });
+      sparkles.material.opacity = .5 + Math.sin(t * 2.2) * .28;
+    }
+  };
+}
