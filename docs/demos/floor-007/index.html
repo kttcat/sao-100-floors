@@ -84,9 +84,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTextures } from './textures.js';
-import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildMonsters, applyWeathering, buildLifeTraces } from './scenery.js';
+import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails } from './scenery.js';
 import { createFloorLighting } from './lighting.js';
 import { buildChamber, createChamberStory, CHAMBER_VIEW } from './chamber.js';
+import { createGeometryBaker } from './baker.js';
 
 // 共用資產只用相對路徑引用，不複製進本樓層目錄（輕量化紅線）。
 const SHARED = {
@@ -178,6 +179,7 @@ buildTerraceAvenue(THREE, mat, mesh, scene); // 賭場前高台大道
 buildBoardwalk(THREE, mat, mesh, scene);     // 南側陽傘木棧道
 buildLifeTraces(THREE, mat, tex, mesh, scene); // 招牌／菜單／木箱酒桶等生活痕跡（批次化）
 const monsters = buildMonsters(THREE, mat, mesh, scene); // 巨蟹 vs 鬣犬入場對峙
+const grounding = buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBaker); // 懸鏈線彩旗＋腳底陰影貼花（接地 B 包）
 const ground = mesh(new THREE.CircleGeometry(90, 72), mat.beach, 0, -0.05, 0);
 ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
 
@@ -788,6 +790,7 @@ function animate() {
   seaFx.update(t);
   skyFx.update(dt);
   monsters.update(t, state, anomaly);
+  grounding.update(t);
   weather.update(t, dt, state.rain);
   gulls.update(t, state.rain);
   audience.update(t, dt);

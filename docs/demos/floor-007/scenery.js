@@ -1,7 +1,8 @@
 // 效能密度包：批次化 InstancedMesh、世界空間風化 shader、生活痕跡、GPU 海面、觀眾降頻。
-// 風化：onBeforeCompile 注入世界座標噪聲（鹽蝕／污漬／鏽痕），不加貼圖檔、去塑膠感。
+// 風化＋接地（B 包）：onBeforeCompile 注入世界座標噪聲（鹽蝕／污漬／鏽痕）、牆腳接地壓暗與微顆粒，
+// 不加貼圖檔、去塑膠感與飄浮感。materials 每項 [材質, 強度, 色調, 接地高度 groundY=0]。
 export function applyWeathering(materials) {
-  for (const [material, strength, tint] of materials) {
+  for (const [material, strength, tint, groundY = 0] of materials) {
     if (!material || material.userData.weathered) continue;
     material.userData.weathered = true;
     material.onBeforeCompile = (shader) => {
@@ -9,7 +10,12 @@ export function applyWeathering(materials) {
       shader.uniforms.uWeatherTint = { value: tint };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWeatherWorld;')
-        .replace('#include <project_vertex>', '#include <project_vertex>\nvWeatherWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vec4 weatherWp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            weatherWp = instanceMatrix * weatherWp;
+          #endif
+          vWeatherWorld = (modelMatrix * weatherWp).xyz;`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vWeatherWorld; uniform float uWeather; uniform vec3 uWeatherTint;
@@ -21,9 +27,14 @@ export function applyWeathering(materials) {
           float salt = wNoise(vWeatherWorld * 1.7) * .55 + wNoise(vWeatherWorld * 6.5) * .45;
           float streak = smoothstep(.72, .96, wNoise(vec3(vWeatherWorld.x * 2.4, vWeatherWorld.y * .18, vWeatherWorld.z * 2.4)));
           float groundGrime = smoothstep(2.2, .15, vWeatherWorld.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uWeatherTint, clamp((salt * .34 + streak * .3 + groundGrime * .28) * uWeather, 0.0, .62));`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uWeatherTint, clamp((salt * .34 + streak * .3 + groundGrime * .28) * uWeather, 0.0, .62));
+          // 牆腳接地暗角：越貼近地面越壓暗，消除建築／石柱插在沙灘上的飄浮感。
+          float groundAO = mix(0.68, 1.0, smoothstep(${groundY.toFixed(2)}, ${(groundY + 1.4).toFixed(2)}, vWeatherWorld.y));
+          // 世界座標微顆粒：打破 Canvas 貼圖平鋪重複感。
+          float grain = fract(sin(dot(floor(vWeatherWorld.xz * 28.0 + vWeatherWorld.y * 19.0), vec2(12.9898, 78.233))) * 43758.5453);
+          diffuseColor.rgb *= groundAO * (0.95 + 0.08 * grain);`);
     };
-    material.customProgramCacheKey = () => 'floor007-weathering-v1';
+    material.customProgramCacheKey = () => 'floor007-weathering-ground-v2';
     material.needsUpdate = true;
   }
 }
@@ -682,5 +693,118 @@ export function buildMonsters(THREE, mat, mesh, scene) {
       if (anomaly) dyeMat.emissiveIntensity = 1.15 + Math.sin(t * 5) * .55;
       eyeMat.emissiveIntensity = state.night ? 1.9 : .9;
     }
+  };
+}
+
+// 接地升級包（B）：懸鏈線彩旗繩索＋腳底接觸陰影貼花，補「生活感微細節」與接地感。
+// 彩旗：大道／賭場／鬥技場出口之間牽繩，繩索自然下垂、三角旗批次化並隨風微擺。
+// 貼花：棕櫚／陽傘／怪物／噴泉周邊半透明深色橢圓，靜態陰影之外再壓一層接觸暗角。
+export function buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBaker = null) {
+  const g = new THREE.Group(); scene.add(g);
+  // ---- 懸鏈線彩旗 ----
+  const spans = [
+    [[-6, 4.6, -44], [6, 4.6, -44]], [[-6, 4.6, -34], [6, 4.6, -34]],       // 高台大道兩道
+    [[-9, 9.5, -50], [-20, 7.2, -30]], [[9, 9.5, -50], [20, 7.2, -30]],       // 賭場→鬥技場北出口
+    [[-25, 6.8, -25], [25, 6.8, -25]],                                        // 鬥技場北側橫跨
+    [[-35, 4.2, 58], [-7, 4.2, 58]], [[7, 4.2, 58], [35, 4.2, 58]]           // 海濱棧道
+  ];
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0x6b543a, roughness: 1 });
+  const ropeBaker = createGeometryBaker ? createGeometryBaker(THREE) : null; // baker：繩索＋石柱合併單 draw call
+  const flagSpots = [];
+  for (const [a, b] of spans) {
+    const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+    const len = va.distanceTo(vb), sag = Math.min(1.5, len * .055);
+    const pts = [];
+    const SEG = 24;
+    for (let i = 0; i <= SEG; i++) {
+      const f = i / SEG;
+      const p = va.clone().lerp(vb, f);
+      p.y -= sag * 4 * f * (1 - f); // 懸鏈線近似下垂
+      pts.push(p);
+    }
+    const tubeGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), SEG, .035, 5);
+    if (ropeBaker) ropeBaker.add(tubeGeo, { color: 0x6b543a, aoStrength: .15 });
+    else { const rope = mesh(tubeGeo, ropeMat, 0, 0, 0, g); rope.castShadow = false; }
+    const count = Math.max(6, Math.floor(len / 1.7));
+    for (let i = 1; i < count; i++) {
+      const f = i / count;
+      const p = va.clone().lerp(vb, f);
+      p.y -= sag * 4 * f * (1 - f);
+      flagSpots.push({ p, yaw: Math.atan2(vb.x - va.x, vb.z - va.z) + Math.PI / 2, phase: i * .7 + len });
+    }
+  }
+  if (ropeBaker) {
+    // 烘焙石柱：大道兩側＋海濱棧道邊，頂點色 AO 接地，與繩索同批合併。
+    const bollardGeo = new THREE.CylinderGeometry(.17, .22, .92, 9);
+    const capGeo = new THREE.SphereGeometry(.21, 10, 8);
+    const put = (x, z, color) => {
+      ropeBaker.add(bollardGeo, { matrix: new THREE.Matrix4().makeTranslation(x, .46, z), color });
+      ropeBaker.add(capGeo, { matrix: new THREE.Matrix4().makeTranslation(x, .98, z), color: 0x2456a6, aoStrength: .2 });
+    };
+    for (const sx of [-6.9, 6.9]) for (let z = -44; z <= -33; z += 2.75) put(sx, z, 0xf2ead6);
+    for (let x = -40; x <= 40; x += 8) put(x, 57.6, 0xe8dcc2);
+    const baked = ropeBaker.build({ roughness: .95 });
+    baked.castShadow = false;
+    g.add(baked);
+  }
+  const flagGeo = new THREE.PlaneGeometry(.85, 1.05, 1, 2);
+  flagGeo.translate(0, -.55, 0); // 頂邊掛繩，向下垂
+  const flagMat = new THREE.MeshStandardMaterial({ roughness: .85, side: THREE.DoubleSide });
+  const flags = new THREE.InstancedMesh(flagGeo, flagMat, flagSpots.length);
+  const flagPalette = [0x2456a6, 0xf4f3d6, 0xa63d40, 0xd9a441, 0x2d8a6e].map(c => new THREE.Color(c));
+  flagSpots.forEach((s, i) => flags.setColorAt(i, flagPalette[i % flagPalette.length]));
+  flags.instanceColor.needsUpdate = true;
+  flags.castShadow = false; flags.receiveShadow = false;
+  g.add(flags);
+  const dummy = new THREE.Object3D();
+  const layoutFlags = (t) => {
+    flagSpots.forEach((s, i) => {
+      dummy.position.copy(s.p);
+      dummy.rotation.set(Math.sin(t * 1.7 + s.phase) * .16, s.yaw + Math.sin(t * 1.1 + s.phase) * .12, Math.sin(t * 2.3 + s.phase) * .1);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      flags.setMatrixAt(i, dummy.matrix);
+    });
+    flags.instanceMatrix.needsUpdate = true;
+  };
+  layoutFlags(0);
+  // ---- 腳底接觸陰影貼花（批次化橢圓）----
+  const decalSpots = [
+    // [x, z, 半徑x, 半徑z, 濃度縮放]
+    [-34, 38, 3.4, 2.6], [34, 38, 3.7, 2.8], [-46, 22, 3.1, 2.4], [46, 22, 3.2, 2.5],
+    [-28, 48, 3.9, 3], [28, 48, 3.4, 2.6], [-52, 40, 2.9, 2.2], [52, 40, 3.1, 2.4], // 棕櫚
+    [-8.5, 0, 4.6, 3.8], [8.5, 0, 4.2, 2.6],                                       // 巨蟹／鬣犬
+    [0, -58, 15.5, 15.5], [-10.5, -58, 3.2, 3.2], [10.5, -58, 3.2, 3.2],           // 大賭場＋雙塔
+    [-35, 67.5, 3, 3], [-21, 67.5, 3, 3], [-7, 67.5, 3, 3], [7, 67.5, 3, 3], [21, 67.5, 3, 3], [35, 67.5, 3, 3], // 陽傘
+    [-4.4, -38.5, 1.6, 1.6], [4.4, -38.5, 1.6, 1.6],                               // 大道花槽
+    [0, 44, 4.5, 4.5]                                                              // 南側噴泉周邊
+  ];
+  // 白屋一圈接地（對齊 buildHouses 佈點公式，跳過南北缺口）
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2 + .12;
+    if (Math.sin(a) > .68 || Math.sin(a) < -.86) continue;
+    const r = 52 + (i % 3) * 7;
+    decalSpots.push([Math.cos(a) * r, Math.sin(a) * r, 6.2, 5.2]);
+  }
+  const decalGeo = new THREE.CircleGeometry(1, 28);
+  const decalMat = new THREE.MeshBasicMaterial({
+    color: 0x2e2418, transparent: true, opacity: .26, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2
+  });
+  const decals = new THREE.InstancedMesh(decalGeo, decalMat, decalSpots.length);
+  decalSpots.forEach(([x, z, rx, rz], i) => {
+    dummy.position.set(x, .045, z);
+    dummy.rotation.set(-Math.PI / 2, 0, 0);
+    dummy.scale.set(rx, rz, 1);
+    dummy.updateMatrix();
+    decals.setMatrixAt(i, dummy.matrix);
+  });
+  decals.renderOrder = 1;
+  decals.castShadow = false; decals.receiveShadow = false;
+  g.add(decals);
+  let frame = 0;
+  return {
+    group: g, flags, decals, flagCount: flagSpots.length, decalCount: decalSpots.length,
+    update(t) { if (++frame % 2 === 0) layoutFlags(t); } // 彩旗 30Hz 微擺，矩陣量小
   };
 }
