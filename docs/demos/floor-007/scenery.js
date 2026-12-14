@@ -496,3 +496,106 @@ export function buildBoardwalk(THREE, mat, mesh, scene) {
   });
   return g;
 }
+
+// 鬥技場怪物精雕：沙灘巨蟹（重甲）vs 熱浪鬣犬（高速），程序化分段甲殼／鬃毛／肢節。
+// 異常聲浪時鬣犬側腹浮現紫色染色痕跡，扣地下染色黑幕；驟雨時鬣犬甩水、巨蟹昂首。
+export function buildMonsters(THREE, mat, mesh, scene) {
+  const crabShell = new THREE.MeshStandardMaterial({ color: 0xc96f3b, roughness: .5, metalness: .12 });
+  const crabDark = new THREE.MeshStandardMaterial({ color: 0x8a4526, roughness: .65, metalness: .08 });
+  const houndFur = new THREE.MeshStandardMaterial({ color: 0x9a7a52, roughness: .95 });
+  const houndDark = new THREE.MeshStandardMaterial({ color: 0x5f4630, roughness: 1 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, emissive: 0xffb36b, emissiveIntensity: .9, roughness: .3 });
+  const dyeMat = new THREE.MeshStandardMaterial({ color: 0xa832ff, emissive: 0x7b1fa2, emissiveIntensity: 1.4, roughness: .35, transparent: true, opacity: .92 });
+
+  // ---- 沙灘巨蟹（西側，面向場中 +x）----
+  const crab = new THREE.Group(); crab.position.set(-8.5, 0, 0); scene.add(crab);
+  const shell = mesh(new THREE.SphereGeometry(1.9, 24, 16), crabShell, 0, 1.55, 0, crab);
+  shell.scale.set(1.12, .6, 1.32);
+  for (let i = 0; i < 3; i++) { // 甲殼分段隆脊
+    const ridge = mesh(new THREE.TorusGeometry(1.72 - i * .34, .13, 8, 28), crabDark, -.55 + i * .55, 1.62, 0, crab);
+    ridge.rotation.y = Math.PI / 2; ridge.scale.set(1, .62, 1.28);
+  }
+  for (let i = 0; i < 9; i++) { // 背甲棘刺
+    const a = (i / 9) * Math.PI * 2;
+    mesh(new THREE.ConeGeometry(.16, .55, 7), crabDark, Math.cos(a) * 1.25, 2.45, Math.sin(a) * 1.65, crab);
+  }
+  const claws = [];
+  for (const sz of [-1, 1]) { // 雙螯：臂節＋螯球＋雙鉗
+    const claw = new THREE.Group(); claw.position.set(1.7, 1.25, sz * 1.75); crab.add(claw);
+    const arm = mesh(new THREE.CylinderGeometry(.3, .42, 1.5, 10), crabDark, .55, -.1, sz * .25, claw);
+    arm.rotation.z = Math.PI / 2.4;
+    const fist = mesh(new THREE.SphereGeometry(.78, 18, 14), crabShell, 1.45, .28, sz * .42, claw);
+    fist.scale.set(1.25, .92, .95);
+    for (const py of [-.3, .42]) {
+      const pincer = mesh(new THREE.ConeGeometry(.3, 1.15, 9), crabShell, 2.45, .28 + py, sz * .42, claw);
+      pincer.rotation.z = -Math.PI / 2 + py * .55;
+    }
+    claws.push(claw);
+  }
+  for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) { // 六足分段
+    const hipX = -1.15 + i * 1.15;
+    const upper = mesh(new THREE.CylinderGeometry(.17, .22, 1.7, 8), crabDark, hipX, 1.05, sz * 2.35, crab);
+    upper.rotation.x = sz * .85;
+    const lower = mesh(new THREE.CylinderGeometry(.1, .16, 1.5, 8), crabShell, hipX + .18, .42, sz * 3.25, crab);
+    lower.rotation.x = sz * -.28;
+  }
+  for (const sz of [-1, 1]) { // 眼柄
+    const stalk = mesh(new THREE.CylinderGeometry(.07, .09, .75, 7), crabDark, 1.85, 2.35, sz * .48, crab);
+    stalk.rotation.z = -.35;
+    mesh(new THREE.SphereGeometry(.17, 12, 10), eyeMat, 2.02, 2.74, sz * .48, crab);
+  }
+
+  // ---- 熱浪鬣犬（東側，面向場中 -x）----
+  const hound = new THREE.Group(); hound.position.set(8.5, 0, 0); scene.add(hound);
+  const body = mesh(new THREE.SphereGeometry(1.15, 22, 16), houndFur, 0, 1.55, 0, hound);
+  body.scale.set(1.55, .78, .72);
+  const chest = mesh(new THREE.SphereGeometry(.82, 18, 14), houndFur, -1.25, 1.5, 0, hound);
+  chest.scale.set(1, .95, .85);
+  const head = new THREE.Group(); head.position.set(-2.05, 2.05, 0); hound.add(head);
+  const skull = mesh(new THREE.SphereGeometry(.58, 18, 14), houndFur, 0, 0, 0, head);
+  skull.scale.set(1.15, .9, .82);
+  const snout = mesh(new THREE.ConeGeometry(.34, 1.05, 10), houndDark, -.78, -.14, 0, head);
+  snout.rotation.z = Math.PI / 2;
+  mesh(new THREE.SphereGeometry(.13, 10, 8), eyeMat, -1.28, -.1, 0, head); // 鼻尖
+  for (const sz of [-1, 1]) {
+    const ear = mesh(new THREE.ConeGeometry(.2, .72, 8), houndDark, .28, .58, sz * .34, head);
+    ear.rotation.x = sz * -.22;
+    mesh(new THREE.SphereGeometry(.11, 10, 8), eyeMat, -.42, .18, sz * .34, head);
+    const fang = mesh(new THREE.ConeGeometry(.07, .34, 6), mat.white, -.92, -.42, sz * .16, head);
+    fang.rotation.x = Math.PI;
+  }
+  for (let i = 0; i < 7; i++) { // 背鬃棘列
+    const mane = mesh(new THREE.ConeGeometry(.24, .85 - Math.abs(i - 3) * .09, 7), houndDark, -1.5 + i * .52, 2.42 - Math.abs(i - 3) * .05, 0, hound);
+    mane.rotation.z = .32;
+  }
+  const legs = [];
+  for (const lx of [-1.25, 1.25]) for (const sz of [-1, 1]) { // 四足
+    const leg = new THREE.Group(); leg.position.set(lx, 1.25, sz * .48); hound.add(leg);
+    mesh(new THREE.CylinderGeometry(.17, .13, 1.25, 9), houndFur, 0, -.6, 0, leg);
+    mesh(new THREE.BoxGeometry(.52, .18, .3), houndDark, -.12, -1.2, 0, leg);
+    legs.push(leg);
+  }
+  const tail = new THREE.Group(); tail.position.set(1.75, 1.85, 0); hound.add(tail);
+  for (let i = 0; i < 3; i++) {
+    const seg = mesh(new THREE.CylinderGeometry(.13 - i * .03, .16 - i * .03, .72, 8), i === 2 ? houndDark : houndFur, .3 + i * .5, .22 + i * .34, 0, tail);
+    seg.rotation.z = -1.05 + i * .28;
+  }
+  const dyePatch = mesh(new THREE.SphereGeometry(.62, 16, 12), dyeMat, .35, 1.62, .74, hound); // 染色痕跡（異常時浮現）
+  dyePatch.scale.set(1.35, .8, .28); dyePatch.visible = false;
+
+  return {
+    crab, hound, dyePatch,
+    update(t, state, anomaly) {
+      crab.position.y = Math.sin(t * 1.4) * .05 + (state.rain || state.wet ? .12 : 0);
+      claws[0].rotation.z = Math.sin(t * 2.1) * .09;
+      claws[1].rotation.z = Math.sin(t * 2.1 + Math.PI) * .09;
+      hound.position.y = Math.abs(Math.sin(t * 2.6)) * .06;
+      head.rotation.z = Math.sin(t * 1.8) * .06 + ((state.rain || state.wet) ? Math.sin(t * 26) * .05 : 0); // 淋雨甩水
+      tail.rotation.y = Math.sin(t * 3.4) * .38;
+      legs.forEach((leg, i) => { leg.rotation.z = Math.sin(t * 2.6 + (i % 2) * Math.PI) * .07; });
+      dyePatch.visible = Boolean(anomaly);
+      if (anomaly) dyeMat.emissiveIntensity = 1.15 + Math.sin(t * 5) * .55;
+      eyeMat.emissiveIntensity = state.night ? 1.9 : .9;
+    }
+  };
+}

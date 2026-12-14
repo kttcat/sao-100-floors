@@ -77,7 +77,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTextures } from './textures.js';
-import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk } from './scenery.js';
+import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildMonsters } from './scenery.js';
 import { createFloorLighting } from './lighting.js';
 
 // 共用資產只用相對路徑引用，不複製進本樓層目錄（輕量化紅線）。
@@ -157,6 +157,7 @@ const seaFx = buildSea(THREE, mat, mesh, scene);
 const skyFx = buildSky(THREE, scene); // 漸層天空球取代單色背景
 buildTerraceAvenue(THREE, mat, mesh, scene); // 賭場前高台大道
 buildBoardwalk(THREE, mat, mesh, scene);     // 南側陽傘木棧道
+const monsters = buildMonsters(THREE, mat, mesh, scene); // 巨蟹 vs 鬣犬入場對峙
 const ground = mesh(new THREE.CircleGeometry(90, 72), mat.beach, 0, -0.05, 0);
 ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
 
@@ -706,6 +707,7 @@ function animate() {
   }
   seaFx.update(t);
   skyFx.update(dt);
+  monsters.update(t, state, anomaly);
   weather.update(t, dt, state.rain);
   gulls.update(t, state.rain);
   audience.update(t, dt);
