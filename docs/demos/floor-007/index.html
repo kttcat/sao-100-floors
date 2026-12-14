@@ -385,7 +385,7 @@ document.querySelector('.bar').addEventListener('click', (event) => {
 // ---- 全服共用資產（相對路徑零複製，全部降級保護）----
 // PBR 貼圖、情報商阿爾戈、雕花火盆皆為增強層：載入失敗保留 Canvas 貼圖與程序化幾何，不黑畫面。
 const sharedFx = { argo: null, argoBaseY: 0 };
-if (typeof window !== 'undefined') window.__F007_SHARED__ = { pbr: 0, argo: false, braziers: 0 };
+if (typeof window !== 'undefined') window.__F007_SHARED__ = { pbr: 0, argo: false, braziers: 0, env: 0 };
 
 function applyPBR(material, prefix, repeatX, repeatY) {
   const loader = new THREE.TextureLoader();
@@ -443,6 +443,24 @@ async function loadSharedModels() {
       if (typeof window !== 'undefined') window.__F007_SHARED__.braziers++;
     }
   } catch (err) { console.warn('[floor-007] 火盆載入失敗，保留程序化火盆', err); }
+  // v0.4 環境件：南廣場噴泉、賭場迎賓軸長椅與市集推車（相對路徑、逐件降級）。
+  try {
+    const { loadEnvGlb } = await import('../floor-001/env-model-loader.js');
+    const envSpots = [
+      ['env_fountain.glb', { targetHeight: 4.2, sinkY: 0.04, preset: 'marble' }, 0, 44, 0],
+      ['env_bench_planter.glb', { targetWidth: 3.7, sinkY: 0.04, preset: 'prop' }, -12, -38, Math.PI],
+      ['env_bench_planter.glb', { targetWidth: 3.7, sinkY: 0.04, preset: 'prop' }, -7, 44, Math.PI / 2],
+      ['env_market_cart.glb', { targetHeight: 3.0, sinkY: 0.04, preset: 'prop' }, 12.5, -38, -Math.PI / 2]
+    ];
+    for (const [file, opts, x, z, rotY] of envSpots) {
+      const res = await loadEnvGlb(file, opts);
+      if (!res?.group) continue;
+      res.group.position.set(x, 0.04, z);
+      res.group.rotation.y = rotY;
+      scene.add(res.group);
+      if (typeof window !== 'undefined') window.__F007_SHARED__.env++;
+    }
+  } catch (err) { console.warn('[floor-007] 環境件載入失敗，場景照常', err); }
 }
 // 延後載入大模型，避免阻塞首幀；eco 模式跳過（效能優先）。
 if (new URLSearchParams(location.search).get('eco') !== '1') {
