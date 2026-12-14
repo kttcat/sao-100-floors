@@ -68,7 +68,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTextures } from './textures.js';
-import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm } from './scenery.js';
+import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips } from './scenery.js';
 import { createFloorLighting } from './lighting.js';
 
 // 共用資產只用相對路徑引用，不複製進本樓層目錄（輕量化紅線）。
@@ -190,6 +190,7 @@ const weather = buildWeather(THREE, mesh, scene);
 const gulls = buildGulls(THREE, mesh, scene);
 const audience = buildAudience(THREE, scene);
 const sandstorm = buildSandstorm(THREE, scene);
+const chipRain = buildChips(THREE, scene);
 
 const braziers = [], spot = new THREE.SpotLight(0xffd9a0, 0, 110, .55, .45, 1.2);
 spot.position.set(0, 30, -34); spot.target.position.set(0, 0, 0);
@@ -298,8 +299,8 @@ function beep(freq, dur = .18) {
     o.start(); o.stop(audioCtx.currentTime + dur);
   } catch { /* 音效為增強層 */ }
 }
-document.querySelector('#betCrab').onclick = () => { if (chips >= 100 && !bet) { chips -= 100; bet = 'crab'; renderOdds(); setStatus('已押巨蟹 100 VC'); } };
-document.querySelector('#betHound').onclick = () => { if (chips >= 100 && !bet) { chips -= 100; bet = 'hound'; renderOdds(); setStatus('已押鬣犬 100 VC'); } };
+document.querySelector('#betCrab').onclick = () => { if (chips >= 100 && !bet) { chips -= 100; bet = 'crab'; chipRain.burst(.7); renderOdds(); setStatus('已押巨蟹 100 VC'); } };
+document.querySelector('#betHound').onclick = () => { if (chips >= 100 && !bet) { chips -= 100; bet = 'hound'; chipRain.burst(.7); renderOdds(); setStatus('已押鬣犬 100 VC'); } };
 const anomalyBtn = document.querySelector('#anomaly');
 anomalyBtn.onclick = () => {
   anomaly = !anomaly;
@@ -312,7 +313,7 @@ anomalyBtn.onclick = () => {
 document.querySelector('#settle').onclick = () => {
   const o = calcOdds();
   const winner = Math.random() * (o.crabPower + o.houndPower) < o.crabPower ? 'crab' : 'hound';
-  beep(880, .35); audience.cheer();
+  beep(880, .35); audience.cheer(); chipRain.burst(1.25);
   if (bet === winner) {
     const pay = Math.round(100 * (winner === 'crab' ? o.crab : o.hound));
     chips += pay;
@@ -423,6 +424,7 @@ function animate() {
   gulls.update(t, state.rain);
   audience.update(t, dt);
   sandstorm.update(dt, state.sand);
+  chipRain.update(dt);
   if (flight) {
     flight.t = Math.min(1, flight.t + .016);
     const e = flight.t * flight.t * (3 - 2 * flight.t);

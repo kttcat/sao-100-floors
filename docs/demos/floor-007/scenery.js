@@ -283,7 +283,11 @@ export function buildAudience(THREE, scene) {
   }
   bodies.instanceColor.needsUpdate = true;
   bodies.castShadow = heads.castShadow = false;
-  scene.add(bodies, heads);
+  const armGeo = new THREE.BoxGeometry(.16, .78, .16);
+  armGeo.translate(0, .39, 0);
+  const arms = new THREE.InstancedMesh(armGeo, new THREE.MeshStandardMaterial({ color: 0xe8c39a, roughness: .85 }), COUNT);
+  arms.castShadow = false;
+  scene.add(bodies, heads, arms);
   let excitement = 0;
   return {
     bodies, heads, count: seats.length,
@@ -300,9 +304,15 @@ export function buildAudience(THREE, scene) {
         dummy.position.y = s.y + .72 + bob;
         dummy.updateMatrix();
         heads.setMatrixAt(i, dummy.matrix);
+        // 揮手：右臂舉起左右擺，興奮時幅度與速度拉高。
+        dummy.position.set(s.x + Math.cos(s.a) * .38, s.y + .38 + bob, s.z + Math.sin(s.a) * .38);
+        dummy.rotation.set(Math.sin(t * (3 + excitement * 6) + s.phase * 2) * (.35 + excitement * .45), -s.a, -.5 - excitement * .4);
+        dummy.updateMatrix();
+        arms.setMatrixAt(i, dummy.matrix);
       });
       bodies.instanceMatrix.needsUpdate = true;
       heads.instanceMatrix.needsUpdate = true;
+      arms.instanceMatrix.needsUpdate = true;
     }
   };
 }
@@ -337,6 +347,56 @@ export function buildSandstorm(THREE, scene) {
         p.setX(i, x); p.setY(i, y);
       }
       p.needsUpdate = true;
+    }
+  };
+}
+
+// 籌碼雨：下注／結算時金色籌碼從看台灑向場中，旋轉墜落後回收。
+export function buildChips(THREE, scene) {
+  const COUNT = 240;
+  const geo = new THREE.CylinderGeometry(.3, .3, .09, 14);
+  const chips = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({
+    color: 0xffd166, emissive: 0xcc7a00, emissiveIntensity: .35, roughness: .35, metalness: .55
+  }), COUNT);
+  chips.castShadow = false;
+  chips.visible = false;
+  scene.add(chips);
+  const dummy = new THREE.Object3D();
+  const parts = Array.from({ length: COUNT }, () => ({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, rot: 0, vr: 0, life: 0 }));
+  return {
+    chips,
+    burst(strength = 1) {
+      chips.visible = true;
+      parts.forEach((p, i) => {
+        const a = Math.random() * Math.PI * 2, r = 24 + Math.random() * 8;
+        p.x = Math.cos(a) * r; p.z = Math.sin(a) * r; p.y = 4 + Math.random() * 4;
+        p.vx = -Math.cos(a) * (3 + Math.random() * 5) * strength;
+        p.vz = -Math.sin(a) * (3 + Math.random() * 5) * strength;
+        p.vy = 4 + Math.random() * 5;
+        p.rot = Math.random() * 6; p.vr = 4 + Math.random() * 8;
+        p.life = 2.4 + Math.random() * .8;
+      });
+    },
+    update(dt) {
+      if (!chips.visible) return;
+      let alive = 0;
+      parts.forEach((p, i) => {
+        if (p.life <= 0) { dummy.position.set(0, -10, 0); }
+        else {
+          alive++;
+          p.life -= dt;
+          p.vy -= dt * 9.5;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+          if (p.y < .25) { p.y = .25; p.vy *= -.35; p.vx *= .7; p.vz *= .7; }
+          p.rot += p.vr * dt;
+          dummy.position.set(p.x, p.y, p.z);
+          dummy.rotation.set(p.rot, p.rot * .7, 0);
+        }
+        dummy.updateMatrix();
+        chips.setMatrixAt(i, dummy.matrix);
+      });
+      chips.instanceMatrix.needsUpdate = true;
+      if (!alive) chips.visible = false;
     }
   };
 }
