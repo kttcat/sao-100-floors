@@ -60,6 +60,7 @@
   <button data-gimmick="wet">地面灑水</button>
   <button data-gimmick="gates">雙籠門開啟</button>
   <button data-gimmick="rain">常夏驟雨</button>
+  <button data-gimmick="sand">風沙</button>
   <button data-gimmick="daynight">切換夜賽</button>
 </nav>
 
@@ -67,7 +68,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTextures } from './textures.js';
-import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls } from './scenery.js';
+import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm } from './scenery.js';
 import { createFloorLighting } from './lighting.js';
 
 // 共用資產只用相對路徑引用，不複製進本樓層目錄（輕量化紅線）。
@@ -187,6 +188,8 @@ buildHouses(THREE, mat, mesh, scene);
 const fronds = buildPalms(THREE, mat, mesh, scene);
 const weather = buildWeather(THREE, mesh, scene);
 const gulls = buildGulls(THREE, mesh, scene);
+const audience = buildAudience(THREE, scene);
+const sandstorm = buildSandstorm(THREE, scene);
 
 const braziers = [], spot = new THREE.SpotLight(0xffd9a0, 0, 110, .55, .45, 1.2);
 spot.position.set(0, 30, -34); spot.target.position.set(0, 0, 0);
@@ -261,7 +264,7 @@ document.querySelector('#cleanExit').onclick = () => document.body.classList.rem
 renderer.domElement.addEventListener('pointerdown', () => { flight = null; });
 
 // ---- 賠率即情報＋機關（玩法閉環保留）----
-const state = { platformUp: false, mist: false, wet: false, gatesOpen: false, night: false, rain: false };
+const state = { platformUp: false, mist: false, wet: false, gatesOpen: false, night: false, rain: false, sand: false };
 let platformTarget = .3;
 let chips = 500, bet = null, anomaly = false, audioCtx = null;
 function calcOdds() {
@@ -272,6 +275,7 @@ function calcOdds() {
   if (state.night) hound += 10;
   if (anomaly) hound += 12;
   if (state.rain) { hound -= 14; crab += 6; } // 驟雨泥濘：高速鬣犬吃虧、重甲巨蟹佔便宜
+  if (state.sand) { hound -= 10; crab += 4; } // 風沙遮眼：靠速度與視野的鬣犬吃虧
   const total = crab + hound, rake = .9;
   return { crab: Math.max(1.15, total * rake / crab), hound: Math.max(1.15, total * rake / hound), crabPower: crab, houndPower: hound };
 }
@@ -308,7 +312,7 @@ anomalyBtn.onclick = () => {
 document.querySelector('#settle').onclick = () => {
   const o = calcOdds();
   const winner = Math.random() * (o.crabPower + o.houndPower) < o.crabPower ? 'crab' : 'hound';
-  beep(880, .35);
+  beep(880, .35); audience.cheer();
   if (bet === winner) {
     const pay = Math.round(100 * (winner === 'crab' ? o.crab : o.hound));
     chips += pay;
@@ -352,6 +356,11 @@ document.querySelector('.bar').addEventListener('click', (event) => {
     if (!state.rain && !state.wet) { mat.arenaSand.color.set(0xe8cf9e); mat.arenaSand.roughness = 1; }
     setStatus(state.rain ? '常夏驟雨：雨絲斜落，砂土轉泥濘' : '驟雨停歇，常夏放晴');
   }
+  if (key === 'sand') {
+    state.sand = !state.sand;
+    sandstorm.setOn(state.sand);
+    setStatus(state.sand ? '風沙橫吹：能見度下降，觀眾掩面' : '風沙停歇');
+  }
   if (key === 'daynight') {
     state.night = !state.night;
     scene.background.set(state.night ? 0x18324a : 0x9fd3e2);
@@ -366,7 +375,7 @@ document.querySelector('.bar').addEventListener('click', (event) => {
     btn.textContent = state.night ? '切換日賽' : '切換夜賽';
     setStatus(state.night ? '夜賽：水晶燈串與火盆暖光' : '日賽：常夏烈日');
   }
-  const active = { platform: state.platformUp, mist: state.mist, wet: state.wet, gates: state.gatesOpen, daynight: state.night, rain: state.rain }[key];
+  const active = { platform: state.platformUp, mist: state.mist, wet: state.wet, gates: state.gatesOpen, daynight: state.night, rain: state.rain, sand: state.sand }[key];
   btn.classList.toggle('active', Boolean(active));
   renderOdds();
 });
@@ -412,6 +421,8 @@ function animate() {
   seaFx.update(t);
   weather.update(t, dt, state.rain);
   gulls.update(t, state.rain);
+  audience.update(t, dt);
+  sandstorm.update(dt, state.sand);
   if (flight) {
     flight.t = Math.min(1, flight.t + .016);
     const e = flight.t * flight.t * (3 - 2 * flight.t);

@@ -260,3 +260,83 @@ export function buildGulls(THREE, mesh, scene) {
     }
   };
 }
+
+// 看台觀眾：InstancedMesh 身體＋頭，彩色衣著、人浪起伏、結算時跳躍。
+export function buildAudience(THREE, scene) {
+  const COUNT = 420;
+  const bodyGeo = new THREE.CylinderGeometry(.3, .38, .85, 7);
+  const headGeo = new THREE.SphereGeometry(.27, 9, 7);
+  const bodies = new THREE.InstancedMesh(bodyGeo, new THREE.MeshStandardMaterial({ roughness: .9 }), COUNT);
+  const heads = new THREE.InstancedMesh(headGeo, new THREE.MeshStandardMaterial({ color: 0xe8c39a, roughness: .8 }), COUNT);
+  const palette = [0xa63d40, 0x2456a6, 0x2d8a6e, 0xd9a441, 0x7a4a8c, 0xe8e0cf, 0x3a7ca5].map(c => new THREE.Color(c));
+  const seats = [];
+  const dummy = new THREE.Object3D();
+  let idx = 0;
+  for (let tier = 0; tier < 3 && idx < COUNT; tier++) {
+    const r = 26.6 + tier * 3.4, y = 2.05 + tier * 1.25;
+    const per = 140;
+    for (let i = 0; i < per && idx < COUNT; i++, idx++) {
+      const a = i / per * Math.PI * 2 + tier * .11;
+      seats.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r, a, phase: (i % 24) * .26 + tier });
+      bodies.setColorAt(idx, palette[(i * 7 + tier * 3) % palette.length]);
+    }
+  }
+  bodies.instanceColor.needsUpdate = true;
+  bodies.castShadow = heads.castShadow = false;
+  scene.add(bodies, heads);
+  let excitement = 0;
+  return {
+    bodies, heads, count: seats.length,
+    cheer() { excitement = 1; },
+    update(t, dt) {
+      excitement = Math.max(0, excitement - dt * .35);
+      const amp = .07 + excitement * .5;
+      seats.forEach((s, i) => {
+        const bob = Math.abs(Math.sin(t * (2.2 + excitement * 5) + s.phase)) * amp;
+        dummy.position.set(s.x, s.y + bob, s.z);
+        dummy.rotation.set(0, -s.a + Math.PI / 2, 0);
+        dummy.updateMatrix();
+        bodies.setMatrixAt(i, dummy.matrix);
+        dummy.position.y = s.y + .72 + bob;
+        dummy.updateMatrix();
+        heads.setMatrixAt(i, dummy.matrix);
+      });
+      bodies.instanceMatrix.needsUpdate = true;
+      heads.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
+
+// 風沙：橫吹砂粒＋地面流沙帶，開啟時能見度下降、高速方吃虧。
+export function buildSandstorm(THREE, scene) {
+  const COUNT = 3200;
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(COUNT * 3);
+  for (let i = 0; i < COUNT; i++) {
+    pos[i * 3] = (Math.random() - .5) * 120;
+    pos[i * 3 + 1] = Math.random() * 16;
+    pos[i * 3 + 2] = (Math.random() - .5) * 120;
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const sand = new THREE.Points(geo, new THREE.PointsMaterial({
+    color: 0xe3c188, size: .34, transparent: true, opacity: .55
+  }));
+  sand.visible = false;
+  scene.add(sand);
+  return {
+    sand,
+    setOn(on) { sand.visible = on; },
+    update(dt, on) {
+      if (!on) return;
+      const p = geo.attributes.position;
+      for (let i = 0; i < COUNT; i++) {
+        let x = p.getX(i) + dt * 26;
+        let y = p.getY(i) + Math.sin(x * .3 + i) * dt * 2.2;
+        if (x > 60) x = -60;
+        if (y < .2) y = .2; if (y > 17) y = 17;
+        p.setX(i, x); p.setY(i, y);
+      }
+      p.needsUpdate = true;
+    }
+  };
+}
