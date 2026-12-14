@@ -8,20 +8,20 @@
   html,body{margin:0;height:100%;overflow:hidden;background:#87c7d9;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif}
   #app{position:fixed;inset:0}
   canvas{display:block}
-  .hud{position:fixed;left:16px;top:16px;max-width:min(360px,calc(100vw - 32px));color:#17313a;background:rgba(255,251,238,.88);border:1px solid rgba(23,49,58,.16);border-radius:16px;padding:14px 16px;backdrop-filter:blur(8px)}
+  .hud{position:fixed;left:16px;top:14px;max-width:min(340px,calc(100vw - 32px));color:#fff;text-shadow:0 1px 6px rgba(10,40,55,.65);pointer-events:none;z-index:5}
   .hud h1{font-size:20px;line-height:1.25;margin:0 0 6px}
-  .hud p{font-size:13px;line-height:1.55;margin:0;color:#40565e}
-  .bar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(680px,calc(100vw - 24px))}
-  .views{position:fixed;left:50%;top:16px;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:min(620px,calc(100vw - 24px))}
+  .hud p{font-size:12.5px;line-height:1.5;margin:0;color:rgba(255,255,255,.92)}
+  .bar{position:fixed;left:50%;bottom:calc(66px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(12px);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(680px,calc(100vw - 24px));opacity:0;pointer-events:none;transition:.25s;z-index:6} body.drawer .bar{opacity:1;pointer-events:auto;transform:translateX(-50%)}
+  .views{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;width:max-content;max-width:calc(100vw - 16px);padding:6px;background:rgba(16,42,58,.55);border-radius:999px;backdrop-filter:blur(10px);z-index:6;scrollbar-width:none}
   button{appearance:none;border:1px solid rgba(23,49,58,.18);background:rgba(255,251,238,.92);color:#17313a;border-radius:999px;padding:10px 14px;font-size:14px;font-weight:650;cursor:pointer;min-height:44px}
   .views button{padding:7px 12px;font-size:13px;min-height:36px}
   button:active{transform:scale(.98)}
   button.primary,button.active{background:#146c7e;color:#fff;border-color:#146c7e}
-  #odds{position:fixed;right:16px;top:64px;width:min(300px,calc(100vw - 32px));color:#17313a;background:rgba(255,251,238,.92);border:1px solid rgba(23,49,58,.16);border-radius:16px;padding:14px 16px;backdrop-filter:blur(8px)}
+  #odds{position:fixed;right:16px;top:64px;opacity:0;pointer-events:none;transform:translateY(-8px);transition:.25s;z-index:6} body.drawer #odds{opacity:1;pointer-events:auto;transform:none} #odds{width:min(300px,calc(100vw - 32px));color:#17313a;background:rgba(255,251,238,.92);border:1px solid rgba(23,49,58,.16);border-radius:16px;padding:14px 16px;backdrop-filter:blur(8px)}
   #odds h2{font-size:16px;margin:0 0 8px}#odds p{font-size:13px;line-height:1.55;margin:6px 0}.oddsrow{display:flex;justify-content:space-between;gap:8px;margin:8px 0}.oddsrow button{flex:1}
   #status{position:fixed;right:16px;top:16px;color:#17313a;background:rgba(255,251,238,.82);border-radius:999px;padding:8px 12px;font-size:13px}
   #lightingBadge{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));color:#17313a;background:rgba(255,251,238,.82);border-radius:999px;padding:6px 10px;font-size:12px}
-  #saoHud{position:fixed;left:16px;top:150px;color:#eafff2;font-family:system-ui,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.55);pointer-events:none;z-index:4}
+  #saoHud{position:fixed;left:16px;top:104px;color:#eafff2;font-family:system-ui,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.55);pointer-events:none;z-index:4}
   #saoHud .name{font-size:14px;font-weight:700;letter-spacing:.04em}
   #saoHud .lv{font-size:11px;opacity:.9;margin-left:6px}
   #saoHud .hpbar{width:210px;height:12px;margin-top:4px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.75);border-radius:3px;transform:skewX(-14deg);overflow:hidden}
@@ -37,9 +37,17 @@
   body.clean .hud,body.clean #odds,body.clean .bar,body.clean .views,body.clean #status,body.clean #lightingBadge,body.clean #argoBubble,body.clean #interactPrompt{display:none!important}
   body.clean #cleanExit{display:block}
   @media(max-width:640px){.hud{left:12px;top:52px;padding:12px;max-width:calc(100vw - 24px)}.hud h1{font-size:17px}.views{top:8px}#status{right:12px;top:auto;bottom:calc(112px + env(safe-area-inset-bottom))}#odds{right:12px;top:auto;bottom:calc(156px + env(safe-area-inset-bottom));width:min(300px,calc(100vw - 24px))}#lightingBadge{display:none}}
+  #topCapsule{position:fixed;right:14px;top:14px;display:flex;gap:6px;z-index:7}
+  #topCapsule button{background:rgba(16,42,58,.62);color:#fff;border-color:rgba(255,255,255,.35);backdrop-filter:blur(10px);padding:8px 13px;min-height:40px}
+  #status{top:62px}
+  #joystick{display:none;position:fixed;left:18px;bottom:calc(84px + env(safe-area-inset-bottom));width:112px;height:112px;border-radius:50%;background:rgba(16,42,58,.42);border:2px solid rgba(255,255,255,.75);z-index:8;touch-action:none}
+  #joyDot{position:absolute;left:38px;top:38px;width:36px;height:36px;border-radius:50%;background:rgba(255,249,225,.95);pointer-events:none}
+  body.exploring #joystick{display:block}
+  body.clean #topCapsule,body.clean #joystick{display:none!important}
+  @media(max-width:640px){.hud{top:12px!important}.hud p{display:none}#odds{bottom:calc(128px + env(safe-area-inset-bottom))!important}}
 </style>
 <script type="importmap">
-{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+{"imports":{"three":"../floor-041/three.module.min.js"}}
 </script>
 </head>
 <body>
@@ -49,13 +57,15 @@
   <p>沃爾普塔圓形鬥技場（戰鬥面 Ø42m，機制原型）。拖曳旋轉、滾輪縮放；上方切視角，下方切賽事機關。程序化幾何＋Canvas 貼圖，不新增大型模型或圖片。</p>
 </section>
 <nav class="views" aria-label="景點視角">
-  <button data-view="bird" class="active">鳥瞰全場</button>
-  <button data-view="vip">貴賓看台</button>
-  <button data-view="arena">場中鐵盤</button>
-  <button data-view="casino">賭場門前</button>
-  <button data-view="explore">🚶 散步模式</button>
+  <button data-view="bird" class="active">01 鳥瞰</button>
+  <button data-view="vip">02 看台</button>
+  <button data-view="arena">03 鐵盤</button>
+  <button data-view="casino">04 賭場</button>
+  <button data-view="explore">05 步行</button>
   <button data-view="clean">淨景</button>
 </nav>
+<div id="topCapsule"><button id="capWalk">步行</button><button id="capNight">夜賽</button><button id="capDrawer">賠率／機關</button><button id="capClean">淨景</button></div>
+<div id="joystick" aria-label="虛擬搖桿"><div id="joyDot"></div></div>
 <div id="status">LINK START 待命</div>
 <div id="saoHud" aria-label="SAO HUD"><span class="name">kttcat</span><span class="lv">Lv.15 ・ Floor 007</span><div class="hpbar"><div class="hpfill" id="hpFill"></div></div><div class="meta">HP <span id="hpText">842</span>/1000 ・ <span id="hudCol">500</span> Col</div></div>
 <div id="lightingBadge">光影 …</div>
@@ -82,12 +92,51 @@
 
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTextures } from './textures.js';
-import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails } from './scenery.js';
+import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails, buildBakedArchitecture, buildLifeProps } from './scenery.js';
 import { createFloorLighting } from './lighting.js';
 import { buildChamber, createChamberStory, CHAMBER_VIEW } from './chamber.js';
 import { createGeometryBaker } from './baker.js';
+
+
+// 本地 Three（../floor-041 共用檔，相對路徑不複製）無 addons：自研輕量 Orbit（拖曳旋轉／滾輪縮放／雙指捏合）。
+class OrbitControls {
+  constructor(camera, dom) {
+    this.camera=camera; this.dom=dom; this.target=new THREE.Vector3(); this.enabled=true;
+    this.enableDamping=true; this.maxPolarAngle=Math.PI*.495; this.minDistance=8; this.maxDistance=160;
+    this.sph=new THREE.Spherical(70,1.05,.7); this.goal=this.sph.clone(); this.pointers=new Map(); this.pinch=0;
+    dom.style.touchAction='none';
+    dom.addEventListener('pointerdown',e=>{ if(this.enabled) this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY}); });
+    dom.addEventListener('pointermove',e=>{
+      if(!this.enabled||!this.pointers.has(e.pointerId)) return;
+      const p=this.pointers.get(e.pointerId);
+      if(this.pointers.size===1){ this.goal.theta-=(e.clientX-p.x)*.005; this.goal.phi-=(e.clientY-p.y)*.005; }
+      this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(this.pointers.size===2){ const [a,b]=[...this.pointers.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y);
+        if(this.pinch) this.goal.radius*=this.pinch/d; this.pinch=d; }
+      this.clamp();
+    });
+    const end=e=>{ this.pointers.delete(e.pointerId); if(this.pointers.size<2) this.pinch=0; };
+    dom.addEventListener('pointerup',end); dom.addEventListener('pointercancel',end);
+    dom.addEventListener('wheel',e=>{ if(!this.enabled) return; e.preventDefault();
+      this.goal.radius*=Math.exp(Math.sign(e.deltaY)*.09); this.clamp(); },{passive:false});
+  }
+  clamp(){ this.goal.phi=Math.max(.12,Math.min(this.maxPolarAngle,this.goal.phi));
+    this.goal.radius=Math.max(this.minDistance,Math.min(this.maxDistance,this.goal.radius)); }
+  syncFromCamera(){ const off=this.camera.position.clone().sub(this.target);
+    this.sph.setFromVector3(off); this.goal.copy(this.sph); }
+  update(){ if(!this.enabled) return;
+    // flight／外部改相機時同步球座標，避免 update 把相機拉回舊位。
+    const off=this.camera.position.clone().sub(this.target);
+    if(Math.abs(off.length()-this.sph.radius)>2.5) this.syncFromCamera();
+    this.clamp();
+    this.sph.theta+=(this.goal.theta-this.sph.theta)*.12;
+    this.sph.phi+=(this.goal.phi-this.sph.phi)*.12;
+    this.sph.radius+=(this.goal.radius-this.sph.radius)*.14;
+    this.camera.position.copy(this.target).add(new THREE.Vector3().setFromSpherical(this.sph));
+    this.camera.lookAt(this.target);
+  }
+}
 
 // 共用資產只用相對路徑引用，不複製進本樓層目錄（輕量化紅線）。
 const SHARED = {
@@ -161,7 +210,12 @@ const mat = {
 applyWeathering([
   [mat.white, .8, new THREE.Color(0xcbb894)], [mat.stone, .7, new THREE.Color(0xb7a582)],
   [mat.iron, .55, new THREE.Color(0x8a5a3b)], [mat.trunk, .6, new THREE.Color(0x9b8a72)],
-  [mat.roof, .5, new THREE.Color(0xd8c2a8)], [mat.facade, .65, new THREE.Color(0xcbb894)]
+  [mat.roof, .5, new THREE.Color(0xd8c2a8)], [mat.facade, .65, new THREE.Color(0xcbb894)],
+  [mat.beach, .35, new THREE.Color(0xd8bd8e)], [mat.arenaSand, .4, new THREE.Color(0xc9a86f)],
+  [mat.cobalt, .3, new THREE.Color(0x7fa8c9)], [mat.gold, .25, new THREE.Color(0x9a7a3a)],
+  [mat.crystal, .2, new THREE.Color(0xd8b98a)], [mat.windowGlow, .2, new THREE.Color(0xb7c9c2)],
+  [mat.water, .25, new THREE.Color(0x9fd3d9)], [mat.sea, .3, new THREE.Color(0xa8d8e2)],
+  [mat.palm, .45, new THREE.Color(0x8aa86b)], [mat.banner, .5, new THREE.Color(0xd8c2a8)]
 ]);
 
 function mesh(geometry, material, x = 0, y = 0, z = 0, parent = scene) {
@@ -180,6 +234,8 @@ buildBoardwalk(THREE, mat, mesh, scene);     // 南側陽傘木棧道
 buildLifeTraces(THREE, mat, tex, mesh, scene); // 招牌／菜單／木箱酒桶等生活痕跡（批次化）
 const monsters = buildMonsters(THREE, mat, mesh, scene); // 巨蟹 vs 鬣犬入場對峙
 const grounding = buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBaker); // 懸鏈線彩旗＋腳底陰影貼花（接地 B 包）
+buildBakedArchitecture(THREE, scene, createGeometryBaker); // baker 手刻：石塊牆／拱肋／條紋棚／屋簷線腳（合併 1 draw call）
+buildLifeProps(THREE, scene, createGeometryBaker); // 生活小物：窗框／花盆／門階／曬衣繩／牆腳污漬（烘焙合併）
 const ground = mesh(new THREE.CircleGeometry(90, 72), mat.beach, 0, -0.05, 0);
 ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
 
@@ -387,6 +443,7 @@ function exploreBlocked(x, z) {
 }
 function setExplore(on) {
   explore.on = on;
+  document.body.classList.toggle('exploring', on);
   controls.enabled = !on;
   flight = null;
   if (on) {
@@ -414,8 +471,8 @@ addEventListener('pointerup', () => { lookDrag = null; });
 function updateExplore(dt) {
   if (!explore.on) return;
   const speed = (explore.keys.has('ShiftLeft') || explore.keys.has('ShiftRight') ? 11 : 5.2) * dt;
-  const fwd = (explore.keys.has('KeyW') || explore.keys.has('ArrowUp') ? 1 : 0) - (explore.keys.has('KeyS') || explore.keys.has('ArrowDown') ? 1 : 0);
-  const side = (explore.keys.has('KeyD') || explore.keys.has('ArrowRight') ? 1 : 0) - (explore.keys.has('KeyA') || explore.keys.has('ArrowLeft') ? 1 : 0);
+  const fwd = -joy.y + (explore.keys.has('KeyW') || explore.keys.has('ArrowUp') ? 1 : 0) - (explore.keys.has('KeyS') || explore.keys.has('ArrowDown') ? 1 : 0);
+  const side = joy.x + (explore.keys.has('KeyD') || explore.keys.has('ArrowRight') ? 1 : 0) - (explore.keys.has('KeyA') || explore.keys.has('ArrowLeft') ? 1 : 0);
   const sin = Math.sin(explore.yaw), cos = Math.cos(explore.yaw);
   const dx = (-sin * fwd + cos * side) * speed;
   const dz = (-cos * fwd - sin * side) * speed;
@@ -446,6 +503,22 @@ function flyTo(view) {
   };
   setStatus(`視角：${view.label}`);
 }
+
+// 041 版面：右上膠囊（步行／夜賽／抽屜／淨景）＋手機虛擬搖桿。
+document.querySelector('#capWalk').onclick=()=>setExplore(!explore.on);
+document.querySelector('#capNight').onclick=()=>document.querySelector('[data-gimmick="daynight"]')?.click();
+document.querySelector('#capDrawer').onclick=()=>document.body.classList.toggle('drawer');
+document.querySelector('#capClean').onclick=()=>document.body.classList.add('clean');
+const joy={x:0,y:0,id:null};
+const joyEl=document.querySelector('#joystick'), joyDot=document.querySelector('#joyDot');
+function joyMove(e){ const r=joyEl.getBoundingClientRect();
+  let dx=e.clientX-(r.left+r.width/2), dy=e.clientY-(r.top+r.height/2);
+  const d=Math.hypot(dx,dy), max=38; if(d>max){dx*=max/d;dy*=max/d;}
+  joy.x=dx/max; joy.y=dy/max; joyDot.style.transform=`translate(${dx}px,${dy}px)`; }
+joyEl.addEventListener('pointerdown',e=>{joy.id=e.pointerId;joyEl.setPointerCapture(e.pointerId);joyMove(e);e.stopPropagation();});
+joyEl.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)joyMove(e);});
+const joyEnd=()=>{joy.id=null;joy.x=0;joy.y=0;joyDot.style.transform='';};
+joyEl.addEventListener('pointerup',joyEnd); joyEl.addEventListener('pointercancel',joyEnd);
 document.querySelector('.views').addEventListener('click', (event) => {
   const btn = event.target.closest('button'); if (!btn) return;
   const key = btn.dataset.view;
@@ -750,14 +823,18 @@ function applyEnvIntensity(factor) {
 async function loadSkyEnvironment() {
   if (ecoMode) return;
   try {
-    const { RGBELoader } = await import('three/addons/loaders/RGBELoader.js');
-    new RGBELoader().load(SHARED.skyHdr, (hdr) => {
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      scene.environment = hdr;
+    // 本地 Three 無 RGBELoader addon：以天空漸層場景 PMREM 生成環境反射（零 CDN、零複製）。
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x9fd3e2);
+    const envSun = new THREE.Mesh(new THREE.SphereGeometry(6,12,12), new THREE.MeshBasicMaterial({color:0xfff2d6}));
+    envSun.position.set(30,42,18); envScene.add(envSun);
+    const hdr = pmrem.fromScene(envScene,.04).texture;
+    { scene.environment = hdr;
       applyEnvIntensity(state.night ? .25 : 1);
       if (typeof window !== 'undefined') window.__F007_SHARED__.skyEnv = true;
-    }, undefined, (err) => console.warn('[floor-007] 天空 HDR 載入失敗，金屬反射降級', err));
-  } catch (err) { console.warn('[floor-007] RGBELoader 載入失敗，金屬反射降級', err); }
+    }
+  } catch (err) { console.warn('[floor-007] 環境反射生成失敗，金屬反射降級', err); }
 }
 loadSkyEnvironment();
 

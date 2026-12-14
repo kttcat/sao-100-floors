@@ -808,3 +808,67 @@ export function buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBak
     update(t) { if (++frame % 2 === 0) layoutFlags(t); } // 彩旗 30Hz 微擺，矩陣量小
   };
 }
+
+// baker 手刻焦點建築：凹凸石塊牆（鬥技場外圈＋大道基座）、8 座拱門拱肋＋金邊、
+// 賭場條紋垂墜帆布棚、白屋屋簷線腳——全部烘焙頂點色 AO 合併成單一 Mesh。
+export function buildBakedArchitecture(THREE, scene, createGeometryBaker) {
+  const baker = createGeometryBaker(THREE);
+  const M = (x,y,z,ry=0,rx=0,rz=0)=>new THREE.Matrix4().compose(
+    new THREE.Vector3(x,y,z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)), new THREE.Vector3(1,1,1));
+  const stones=[0xe9cba0,0xf2d6aa,0xe6c19c,0xcfaf94,0xf6e4c7,0xffffff];
+  // 鬥技場外圈三層凹凸石塊（逐層壓暗靠 baker AO＋色階）
+  for(let row=0;row<3;row++) for(let i=0;i<72;i++){
+    const a=i/72*Math.PI*2 + (row%2)*.044, r=35.6+((i*7+row*3)%3)*.14;
+    baker.add(new THREE.BoxGeometry(2.9,.62,.55),
+      {matrix:M(Math.cos(a)*r,.35+row*.64,Math.sin(a)*r,-a+Math.PI/2),color:stones[(i+row*2)%stones.length]});
+  }
+  // 8 座拱門：分段拱肋（strip 等效）＋金色鑲邊＋柱身石塊
+  for(let gI=0;gI<8;gI++){ const a=gI/8*Math.PI*2, cx=Math.cos(a)*36, cz=Math.sin(a)*36, ry=-a+Math.PI/2;
+    const local=(lx,ly,lz)=>[cx+lx*Math.cos(ry)+lz*Math.sin(ry),ly,cz-lx*Math.sin(ry)+lz*Math.cos(ry)];
+    for(const sx of [-2.1,2.1]) for(let row=0;row<6;row++){ const [x,y,z]=local(sx,.55+row*1.02,0);
+      baker.add(new THREE.BoxGeometry(1.05,.96,1.25),{matrix:M(x,y,z,ry),color:stones[(row+gI)%stones.length]}); }
+    for(let s=0;s<12;s++){ const t=s/11*Math.PI, lx=Math.cos(t)*2.1, ly=6.2+Math.sin(t)*2.1;
+      const [x,y,z]=local(lx,ly,0);
+      baker.add(new THREE.BoxGeometry(.78,.62,1.3),{matrix:M(x,y,z,ry,0,t+Math.PI/2),color:0xffffff});
+      const [gx,gy,gz]=local(Math.cos(t)*2.62,6.2+Math.sin(t)*2.62,.68);
+      baker.add(new THREE.BoxGeometry(.5,.3,.18),{matrix:M(gx,gy,gz,ry,0,t+Math.PI/2),color:0xd9a441}); }
+  }
+  // 賭場迎賓藍白條紋垂墜帆布棚（分段 panel 等效，波浪下擺）
+  for(const side of [-1,1]) for(let j=0;j<10;j++) for(let l=0;l<5;l++){
+    const u=j/10, v=l/5, x=side*9.5+(u-.5)*5.5, y=3.7-.9*v-.16*Math.sin(v*Math.PI)-.1*Math.sin(u*Math.PI)*v, z=-42+v*2.6;
+    baker.add(new THREE.BoxGeometry(.58,.06,.56),{matrix:M(x,y,z,0,-.32,0),color:j%2?0xfff4d8:0x2456a6});
+  }
+  // 白屋屋簷線腳＋藍窗框（大道與海濱兩排）
+  for(let i=0;i<14;i++){ const side=i%2?1:-1, x=side*(13+(i%3)*4.5), z=-46+Math.floor(i/2)*7;
+    baker.add(new THREE.BoxGeometry(4.6,.28,4.6),{matrix:M(x,3.55,z,side*.12),color:0xffffff});
+    baker.add(new THREE.BoxGeometry(4.9,.16,4.9),{matrix:M(x,3.78,z,side*.12),color:0x2456a6});
+    for(const wx of [-1.2,1.2]) baker.add(new THREE.BoxGeometry(.95,1.25,.14),
+      {matrix:M(x+wx-side*2.32,1.9,z,Math.PI/2),color:0x2456a6});
+  }
+  const mesh=baker.build({roughness:.88}); mesh.name='bakedArchitecture'; scene.add(mesh);
+  return mesh;
+}
+// 生活小物密度：窗框／花盆紅花／門階／曬衣繩彩衣／牆腳污漬貼片，烘焙合併零新增 draw call 負擔。
+export function buildLifeProps(THREE, scene, createGeometryBaker) {
+  const baker=createGeometryBaker(THREE);
+  const M=(x,y,z,ry=0,rx=0,rz=0)=>new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),new THREE.Vector3(1,1,1));
+  const cols=[0xa63d40,0x2456a6,0xffd166,0x4d8b57,0xfff4d8,0xd96c47];
+  for(let i=0;i<28;i++){ const side=i%2?1:-1, x=side*(7.4+(i%3)*1.1), z=-45+i*1.55;
+    baker.add(new THREE.CylinderGeometry(.3,.22,.55,9),{matrix:M(x,.28,z),color:0xb75d43}); // 花盆
+    baker.add(new THREE.SphereGeometry(.34,8,6),{matrix:M(x,.72,z),color:cols[i%cols.length]}); // 紅花團
+    baker.add(new THREE.BoxGeometry(1.5,.18,.8),{matrix:M(side*6.6,.09,z+.6),color:0xe6c19c}); // 門階
+  }
+  // 曬衣繩：大道兩側跨繩＋彩衣（懸鏈下垂近似）
+  for(let line=0;line<6;line++){ const z=-44+line*2.2;
+    for(let s=0;s<9;s++){ const t=s/8, x=-6.4+t*12.8, y=4.3-Math.sin(t*Math.PI)*.55;
+      baker.add(new THREE.BoxGeometry(1.55,.05,.05),{matrix:M(x,y,z,0,0,Math.cos(t*Math.PI)*-.16),color:0x8a6847});
+      if(s%2===0) baker.add(new THREE.BoxGeometry(.85,1.05,.05),{matrix:M(x,y-.55,z),color:cols[(line+s)%cols.length]});
+    } }
+  // 牆腳污漬貼片（鬥技場外圈＋賭場基座）
+  for(let i=0;i<40;i++){ const a=i/40*Math.PI*2;
+    baker.add(new THREE.BoxGeometry(2.4,.7,.06),{matrix:M(Math.cos(a)*35.25,.36,Math.sin(a)*35.25,-a+Math.PI/2),color:0x9b8a72}); }
+  for(let i=0;i<12;i++) baker.add(new THREE.BoxGeometry(2.2,.8,.06),{matrix:M(-12+i*2.2,.4,-45.6),color:0x9b8a72});
+  const mesh=baker.build({roughness:.95}); mesh.name='lifeProps'; scene.add(mesh);
+  return mesh;
+}
