@@ -49,6 +49,7 @@
   <button data-view="vip">貴賓看台</button>
   <button data-view="arena">場中鐵盤</button>
   <button data-view="casino">賭場門前</button>
+  <button data-view="explore">🚶 散步模式</button>
   <button data-view="clean">淨景</button>
 </nav>
 <div id="status">LINK START 待命</div>
@@ -77,7 +78,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTextures } from './textures.js';
-import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildMonsters } from './scenery.js';
+import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildMonsters, applyWeathering, buildLifeTraces } from './scenery.js';
 import { createFloorLighting } from './lighting.js';
 import { buildChamber, createChamberStory, CHAMBER_VIEW } from './chamber.js';
 
@@ -91,11 +92,15 @@ const SHARED = {
 const statusEl = document.querySelector('#status');
 const setStatus = (text) => { statusEl.textContent = text; };
 
+const ecoMode = new URLSearchParams(location.search).get('eco') === '1';
+const pixelCap = () => Math.min(devicePixelRatio || 1, ecoMode ? 1.25 : 1.55);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 640 ? 1.75 : 2));
+renderer.setPixelRatio(pixelCap());
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; // 靜態陰影：只在機關移動／切日夜時刷新，不逐幀重繪 2048 陰影圖
+renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 document.querySelector('#app').append(renderer.domElement);
@@ -145,6 +150,13 @@ const mat = {
   banner: new THREE.MeshStandardMaterial({ color: 0xa63d40, roughness: .8, side: THREE.DoubleSide })
 };
 
+// 世界空間風化 shader：白牆鹽蝕、石材污漬、鐵件鏽痕、木作灰化，去塑膠感。
+applyWeathering([
+  [mat.white, .8, new THREE.Color(0xcbb894)], [mat.stone, .7, new THREE.Color(0xb7a582)],
+  [mat.iron, .55, new THREE.Color(0x8a5a3b)], [mat.trunk, .6, new THREE.Color(0x9b8a72)],
+  [mat.roof, .5, new THREE.Color(0xd8c2a8)], [mat.facade, .65, new THREE.Color(0xcbb894)]
+]);
+
 function mesh(geometry, material, x = 0, y = 0, z = 0, parent = scene) {
   const m = new THREE.Mesh(geometry, material);
   m.position.set(x, y, z);
@@ -158,6 +170,7 @@ const seaFx = buildSea(THREE, mat, mesh, scene);
 const skyFx = buildSky(THREE, scene); // 漸層天空球取代單色背景
 buildTerraceAvenue(THREE, mat, mesh, scene); // 賭場前高台大道
 buildBoardwalk(THREE, mat, mesh, scene);     // 南側陽傘木棧道
+buildLifeTraces(THREE, mat, tex, mesh, scene); // 招牌／菜單／木箱酒桶等生活痕跡（批次化）
 const monsters = buildMonsters(THREE, mat, mesh, scene); // 巨蟹 vs 鬣犬入場對峙
 const ground = mesh(new THREE.CircleGeometry(90, 72), mat.beach, 0, -0.05, 0);
 ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
@@ -235,7 +248,9 @@ for (let i = 0; i < 4; i++) {
   const gate = new THREE.Group();
   gate.position.set(Math.cos(a) * 20.2, 0, Math.sin(a) * 20.2);
   gate.rotation.y = -a + Math.PI / 2;
-  for (let bar = -4; bar <= 4; bar++) mesh(new THREE.CylinderGeometry(.07, .07, 4.6, 8), mat.iron, bar * .55, 2.3, 0, gate);
+  const bars = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .07, 4.6, 8), mat.iron, 9);
+  { const d = new THREE.Object3D(); for (let bar = -4; bar <= 4; bar++) { d.position.set(bar * .55, 2.3, 0); d.updateMatrix(); bars.setMatrixAt(bar + 4, d.matrix); } }
+  bars.castShadow = true; gate.add(bars);
   mesh(new THREE.BoxGeometry(5.2, .28, .28), mat.iron, 0, 4.65, 0, gate);
   mesh(new THREE.BoxGeometry(5.2, .28, .28), mat.iron, 0, .25, 0, gate);
   arena.add(gate); gates.push(gate);
@@ -321,8 +336,71 @@ renderer.domElement.addEventListener('pointerup', (event) => {
 });
 addEventListener('keydown', (event) => {
   if (event.code === 'KeyU') toggleChamber();
-  if (event.key === 'Escape' && chamberOpen) toggleChamber(false);
+  if (event.key === 'Escape' && explore.on) setExplore(false);
+  else if (event.key === 'Escape' && chamberOpen) toggleChamber(false);
 });
+
+// ---- 散步模式（explore）：第一人稱 WASD／方向鍵＋拖曳環視＋碰撞 ----
+// 碰撞：鬥技場環牆（南北大道缺口可入）、大賭場圓體、石柱與棕櫚圓體；手機拖曳環視、雙擊前進。
+const explore = { on: false, yaw: 0, pitch: -.04, keys: new Set(), pos: new THREE.Vector3(0, 1.7, 48) };
+const colliders = [
+  { x: 0, z: -58, r: 13.8 },
+  ...pillars.map(pl => ({ x: pl.position.x, z: pl.position.z, r: 1.25 })),
+  ...[[-34,38],[34,38],[-46,22],[46,22],[-28,48],[28,48],[-52,40],[52,40]].map(([x,z]) => ({ x, z, r: .8 }))
+];
+function exploreBlocked(x, z) {
+  const r = Math.hypot(x, z);
+  if (r > 84) return true;
+  const inRing = r > 20.4 && r < 37.2;
+  const avenueGap = Math.abs(x) < 5.2 && z < -18;
+  const southGap = Math.abs(x) < 4.2 && z > 18;
+  if (inRing && !avenueGap && !southGap) return true;
+  return colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r);
+}
+function setExplore(on) {
+  explore.on = on;
+  controls.enabled = !on;
+  flight = null;
+  if (on) {
+    if (chamberOpen) applyChamberState(false);
+    explore.pos.set(0, 1.7, 48); explore.yaw = 0; explore.pitch = -.04;
+    camera.position.copy(explore.pos);
+    setStatus('🚶 散步模式：WASD／方向鍵移動、拖曳環視、Shift 快走、Esc 離開');
+  } else {
+    controls.target.set(0, 3, 0);
+    flyTo(VIEWS.bird);
+  }
+  document.querySelectorAll('.views button').forEach(b => b.classList.toggle('active', on ? b.dataset.view === 'explore' : b.dataset.view === 'bird'));
+}
+addEventListener('keydown', (e) => { if (explore.on) explore.keys.add(e.code); });
+addEventListener('keyup', (e) => explore.keys.delete(e.code));
+let lookDrag = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { if (explore.on) lookDrag = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!explore.on || !lookDrag) return;
+  explore.yaw -= (e.clientX - lookDrag.x) * .0038;
+  explore.pitch = Math.max(-1.15, Math.min(1.15, explore.pitch - (e.clientY - lookDrag.y) * .0032));
+  lookDrag = { x: e.clientX, y: e.clientY };
+});
+addEventListener('pointerup', () => { lookDrag = null; });
+function updateExplore(dt) {
+  if (!explore.on) return;
+  const speed = (explore.keys.has('ShiftLeft') || explore.keys.has('ShiftRight') ? 11 : 5.2) * dt;
+  const fwd = (explore.keys.has('KeyW') || explore.keys.has('ArrowUp') ? 1 : 0) - (explore.keys.has('KeyS') || explore.keys.has('ArrowDown') ? 1 : 0);
+  const side = (explore.keys.has('KeyD') || explore.keys.has('ArrowRight') ? 1 : 0) - (explore.keys.has('KeyA') || explore.keys.has('ArrowLeft') ? 1 : 0);
+  const sin = Math.sin(explore.yaw), cos = Math.cos(explore.yaw);
+  const dx = (-sin * fwd + cos * side) * speed;
+  const dz = (-cos * fwd - sin * side) * speed;
+  // 分軸移動＋碰撞：撞牆沿牆滑移，不卡死（金標準鐵律 1 的第一步）。
+  if (!exploreBlocked(explore.pos.x + dx, explore.pos.z)) explore.pos.x += dx;
+  if (!exploreBlocked(explore.pos.x, explore.pos.z + dz)) explore.pos.z += dz;
+  const onAvenue = Math.abs(explore.pos.x) < 6 && explore.pos.z < -33 && explore.pos.z > -44;
+  const onBoardwalk = Math.abs(explore.pos.z - 62) < 2.6 || (Math.abs(explore.pos.x) < 2.6 && explore.pos.z > 46 && explore.pos.z < 62);
+  explore.pos.y = 1.7 + (onAvenue ? .55 : onBoardwalk ? .4 : 0);
+  camera.position.copy(explore.pos);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.set(explore.pitch, explore.yaw, 0);
+}
 
 // ---- 視角切換（平滑飛行）＋淨景 ----
 const VIEWS = {
@@ -344,6 +422,8 @@ document.querySelector('.views').addEventListener('click', (event) => {
   const btn = event.target.closest('button'); if (!btn) return;
   const key = btn.dataset.view;
   if (key === 'clean') { document.body.classList.add('clean'); return; }
+  if (key === 'explore') { setExplore(!explore.on); return; }
+  if (explore.on) setExplore(false);
   document.querySelectorAll('.views button').forEach(b => b.classList.toggle('active', b === btn));
   if (chamberOpen) applyChamberState(false);
   flyTo(VIEWS[key]);
@@ -464,6 +544,7 @@ document.querySelector('.bar').addEventListener('click', (event) => {
     mat.windowGlow.emissiveIntensity = state.night ? 1.9 : .12;
     braziers.forEach(b => b.light.intensity = state.night ? 55 : 0);
     lighting.setNight(state.night);
+    renderer.shadowMap.needsUpdate = true;
     skyFx.setNight(state.night);
     applyEnvIntensity(state.night ? .25 : 1); // 夜賽壓低天空環境光，避免金屬在夜裡過亮
     btn.textContent = state.night ? '切換日賽' : '切換夜賽';
@@ -478,7 +559,6 @@ document.querySelector('.bar').addEventListener('click', (event) => {
 // ---- 全服共用資產（相對路徑零複製，全部降級保護）----
 // PBR 貼圖、情報商阿爾戈、雕花火盆皆為增強層：載入失敗保留 Canvas 貼圖與程序化幾何，不黑畫面。
 const sharedFx = { argo: null, argoBaseY: 0 };
-const ecoMode = new URLSearchParams(location.search).get('eco') === '1';
 if (typeof window !== 'undefined') window.__F007_SHARED__ = { pbr: 0, argo: false, braziers: 0, env: 0, chamber: chamberOpen, chipBoxClaimed };
 
 function applyPBR(material, prefix, repeatX, repeatY) {
@@ -608,6 +688,7 @@ async function loadSkyEnvironment() {
 loadSkyEnvironment();
 
 const clock = new THREE.Clock();
+let lastShadowAt = -1, shadowWarmup = 3;
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), .05);
@@ -646,16 +727,33 @@ function animate() {
     controls.target.lerpVectors(flight.fromTarget, flight.toTarget, e);
     if (flight.t >= 1) flight = null;
   }
-  controls.update();
+  // 靜態陰影刷新：暖機 3 幀＋鐵盤／籠門移動中每 .25s 一次，其餘幀零陰影重繪。
+  const shadowMoving = Math.abs(platformTarget - platform.position.y) > .02 ||
+    gates.some((gate, i) => Math.abs((state.gatesOpen && i % 2 === 0 ? 4.7 : 0) - gate.position.y) > .02);
+  if (shadowWarmup > 0) { renderer.shadowMap.needsUpdate = true; shadowWarmup--; }
+  else if (shadowMoving && t - lastShadowAt > .25) { renderer.shadowMap.needsUpdate = true; lastShadowAt = t; }
+  updateExplore(dt);
+  if (!explore.on) controls.update();
   lighting.render();
 }
 animate();
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
+let resizeQueued = false;
+function onResize() {
+  if (resizeQueued) return; // resize 防抖：拖曳視窗／旋轉螢幕只在下一幀重設一次
+  resizeQueued = true;
+  requestAnimationFrame(() => {
+    resizeQueued = false;
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(pixelCap());
+    renderer.setSize(innerWidth, innerHeight);
+    lighting.resize?.(innerWidth, innerHeight);
+    renderer.shadowMap.needsUpdate = true;
+  });
+}
+addEventListener('resize', onResize);
+addEventListener('orientationchange', onResize);
 </script>
 </body>
 </html>

@@ -34,6 +34,7 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
       night = next;
       try { pipeline?.setMood(night ? 'dusk' : 'afternoon'); } catch { /* mood 為增強層 */ }
     },
+    resize(w, h) { try { pipeline?.resize?.(w, h); } catch { /* pipeline resize 為增強層 */ } },
     render() {
       if (pipeline) {
         try { pipeline.render(scene); return; }

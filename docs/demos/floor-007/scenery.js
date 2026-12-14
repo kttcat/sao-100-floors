@@ -1,3 +1,66 @@
+// 效能密度包：批次化 InstancedMesh、世界空間風化 shader、生活痕跡、GPU 海面、觀眾降頻。
+// 風化：onBeforeCompile 注入世界座標噪聲（鹽蝕／污漬／鏽痕），不加貼圖檔、去塑膠感。
+export function applyWeathering(materials) {
+  for (const [material, strength, tint] of materials) {
+    if (!material || material.userData.weathered) continue;
+    material.userData.weathered = true;
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uWeather = { value: strength };
+      shader.uniforms.uWeatherTint = { value: tint };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWeatherWorld;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvWeatherWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vWeatherWorld; uniform float uWeather; uniform vec3 uWeatherTint;
+          float wHash(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
+          float wNoise(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+            return mix(mix(mix(wHash(i),wHash(i+vec3(1,0,0)),f.x),mix(wHash(i+vec3(0,1,0)),wHash(i+vec3(1,1,0)),f.x),f.y),
+                       mix(mix(wHash(i+vec3(0,0,1)),wHash(i+vec3(1,0,1)),f.x),mix(wHash(i+vec3(0,1,1)),wHash(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float salt = wNoise(vWeatherWorld * 1.7) * .55 + wNoise(vWeatherWorld * 6.5) * .45;
+          float streak = smoothstep(.72, .96, wNoise(vec3(vWeatherWorld.x * 2.4, vWeatherWorld.y * .18, vWeatherWorld.z * 2.4)));
+          float groundGrime = smoothstep(2.2, .15, vWeatherWorld.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uWeatherTint, clamp((salt * .34 + streak * .3 + groundGrime * .28) * uWeather, 0.0, .62));`);
+    };
+    material.customProgramCacheKey = () => 'floor007-weathering-v1';
+    material.needsUpdate = true;
+  }
+}
+
+// 生活痕跡：招牌 atlas＋木箱／酒桶／陶盆／凳子批次化，補大道與海濱的人氣尺度。
+export function buildLifeTraces(THREE, mat, tex, mesh, scene) {
+  const g = new THREE.Group(); scene.add(g);
+  const signSpots = [
+    [-7.6,-36,Math.PI/2,0],[7.6,-40,-Math.PI/2,1],[-7.6,-42,Math.PI/2,2],[7.6,-34,-Math.PI/2,5],
+    [-16,58.6,0,3],[16,58.6,0,4],[-30,58.6,0,6],[30,58.6,0,7],[-13.5,-45.5,.5,0],[13.5,-45.5,-.5,7]
+  ];
+  for (const [x,z,ry,idx] of signSpots) {
+    const map = tex.signs.clone(); map.needsUpdate = true;
+    map.repeat.set(.25,.5); map.offset.set((idx%4)*.25, idx<4?.5:0);
+    const sign = mesh(new THREE.PlaneGeometry(1.15,2.3),
+      new THREE.MeshStandardMaterial({ map, roughness:.82, side:THREE.DoubleSide }), x,1.55,z,g);
+    sign.rotation.y = ry;
+    mesh(new THREE.CylinderGeometry(.05,.06,2.9,7), mat.trunk, x,.9,z,g);
+  }
+  const dummy = new THREE.Object3D();
+  const scatter = (geo, material, spots, cast=true) => {
+    const inst = new THREE.InstancedMesh(geo, material, spots.length);
+    spots.forEach(([x,y,z,ry,sc],i)=>{ dummy.position.set(x,y,z); dummy.rotation.set(0,ry,0); dummy.scale.setScalar(sc); dummy.updateMatrix(); inst.setMatrixAt(i,dummy.matrix); });
+    inst.castShadow = cast; inst.receiveShadow = true; g.add(inst); return inst;
+  };
+  const crateSpots=[], barrelSpots=[], potSpots=[], stoolSpots=[];
+  for (let i=0;i<24;i++){ const side=i%2?1:-1; crateSpots.push([side*(8.6+(i%3)*.9),.42,-43+(i%8)*1.35,i*.7,.82+(i%3)*.16]); }
+  for (let i=0;i<18;i++){ const x=-39+i*4.6; barrelSpots.push([x,.52,59.2+(i%2)*.7,i,.9+(i%3)*.12]); }
+  for (let i=0;i<22;i++){ const side=i%2?1:-1; potSpots.push([side*6.9,.34,-43.5+i*.48,i*1.3,.8+(i%4)*.14]); }
+  for (let i=0;i<16;i++){ stoolSpots.push([-34+i*4.5,.3,65.6,i*.9,1]); }
+  scatter(new THREE.BoxGeometry(.86,.86,.86), mat.trunk, crateSpots);
+  scatter(new THREE.CylinderGeometry(.42,.48,1.04,11), mat.trunk, barrelSpots);
+  scatter(new THREE.CylinderGeometry(.3,.2,.68,10), mat.roof, potSpots);
+  scatter(new THREE.CylinderGeometry(.34,.38,.6,10), mat.white, stoolSpots);
+  return g;
+}
+
 // 場景精細化：大賭場改造、聖托里尼階梯白屋、彎曲棕櫚、波光海面。
 // 全部程序化幾何＋Canvas 貼圖，無新增模型／圖片檔。
 
@@ -85,7 +148,7 @@ export function buildHouses(THREE, mat, mesh, scene) {
 
 // 棕櫚：彎曲分段樹幹＋下垂弧形葉片＋椰子。
 export function buildPalms(THREE, mat, mesh, scene) {
-  const fronds = [];
+  const fronds = []; const trunkXforms = [], cocoXforms = [], leafXforms = [];
   const leafGeo = new THREE.PlaneGeometry(.85, 5, 1, 7);
   leafGeo.translate(0, 2.5, 0);
   const pos = leafGeo.attributes.position;
@@ -100,25 +163,37 @@ export function buildPalms(THREE, mat, mesh, scene) {
     g.position.set(x, 0, z); g.scale.setScalar(s); g.rotation.y = x * .37 + z;
     scene.add(g);
     let px = 0, py = 0;
+    const baseM = new THREE.Matrix4().compose(new THREE.Vector3(x,0,z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, x * .37 + z, 0)), new THREE.Vector3(s,s,s));
+    const pushX = (list, lx,ly,lz, rx=0,ry=0,rz=0) => {
+      const local = new THREE.Matrix4().compose(new THREE.Vector3(lx,ly,lz),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)), new THREE.Vector3(1,1,1));
+      list.push(new THREE.Matrix4().multiplyMatrices(baseM, local));
+    };
     for (let seg = 0; seg < 4; seg++) {
-      const segMesh = mesh(new THREE.CylinderGeometry(.2 - seg * .02, .26 - seg * .02, 1.9, 8), mat.trunk, px, py + .95, 0, g);
-      segMesh.rotation.z = -lean * (seg + 1) * .55;
+      pushX(trunkXforms, px, py + .95, 0, 0, 0, -lean * (seg + 1) * .55);
       px += Math.sin(lean * (seg + 1)) * 1.55; py += 1.78;
     }
-    for (let i = 0; i < 3; i++) mesh(new THREE.SphereGeometry(.3, 10, 8), mat.trunk, px + Math.cos(i * 2.1) * .42, py - .25, Math.sin(i * 2.1) * .42, g);
+    for (let i = 0; i < 3; i++) pushX(cocoXforms, px + Math.cos(i * 2.1) * .42, py - .25, Math.sin(i * 2.1) * .42);
     for (let i = 0; i < 9; i++) {
-      const holder = new THREE.Group();
-      holder.position.set(px, py + .15, 0);
-      holder.rotation.y = i / 9 * Math.PI * 2;
-      g.add(holder);
-      const leaf = mesh(leafGeo, mat.palm, 0, 0, 0, holder);
-      leaf.rotation.x = .92 + (i % 3) * .14;
-      leaf.castShadow = true;
-      fronds.push({ leaf, base: leaf.rotation.x, phase: i * .8 + x });
+      const holderM = new THREE.Matrix4().compose(new THREE.Vector3(px, py + .15, 0),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, i / 9 * Math.PI * 2, 0)), new THREE.Vector3(1,1,1));
+      const leafM = new THREE.Matrix4().compose(new THREE.Vector3(0,0,0),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(.92 + (i % 3) * .14,0,0)), new THREE.Vector3(1,1,1));
+      leafXforms.push(new THREE.Matrix4().multiplyMatrices(baseM, new THREE.Matrix4().multiplyMatrices(holderM, leafM)));
     }
   }
   [[-34, 38, 1], [34, 38, 1.1], [-46, 22, .9], [46, 22, .95], [-28, 48, 1.15], [28, 48, 1], [-52, 40, .85], [52, 40, .9]]
     .forEach((p, i) => palm(p[0], p[1], p[2], i % 2 ? .13 : .07));
+  // 批次化：8 棵棕櫚樹幹 32＋椰子 24＋葉 72 個 mesh 收成 3 個 InstancedMesh。
+  const batch = (geo, material, xforms) => {
+    const inst = new THREE.InstancedMesh(geo, material, xforms.length);
+    xforms.forEach((m,i)=>inst.setMatrixAt(i,m));
+    inst.castShadow = true; inst.receiveShadow = true; scene.add(inst); return inst;
+  };
+  batch(new THREE.CylinderGeometry(.17,.26,1.9,8), mat.trunk, trunkXforms);
+  batch(new THREE.SphereGeometry(.3,10,8), mat.trunk, cocoXforms);
+  batch(leafGeo, mat.palm, leafXforms);
   return fronds;
 }
 
@@ -126,11 +201,26 @@ export function buildPalms(THREE, mat, mesh, scene) {
 export function buildSea(THREE, mat, mesh, scene) {
   const geo = new THREE.PlaneGeometry(440, 190, 72, 28);
   geo.rotateX(-Math.PI / 2);
-  // 海面北緣停在 z=70（沙灘外緣內側），基準高度壓到 -0.32，避免浪峰穿出沙灘（y=-0.05）。
+  // GPU 海面：vertex shader 位移＋解析法線，CPU 不再逐幀改 2,117 頂點與 computeVertexNormals。
+  const seaUniforms = { uSeaTime: { value: 0 } };
+  mat.sea.onBeforeCompile = (shader) => {
+    shader.uniforms.uSeaTime = seaUniforms.uSeaTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uSeaTime;')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        float shoreN = clamp((165.0 + position.z - 78.0) / 27.0, 0.0, 1.0);
+        float fadeN = shoreN * shoreN * (3.0 - 2.0 * shoreN);
+        float dhx = cos(position.x * .11 + uSeaTime * 1.15) * .0176 * fadeN;
+        float dhz = -sin(position.z * .17 + uSeaTime * .8) * .0221 * fadeN;
+        objectNormal = normalize(vec3(-dhx, 1.0, -dhz));`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float shore = clamp((165.0 + position.z - 78.0) / 27.0, 0.0, 1.0);
+        float fade = shore * shore * (3.0 - 2.0 * shore);
+        transformed.y += (sin(position.x * .11 + uSeaTime * 1.15) * .16 + cos(position.z * .17 + uSeaTime * .8) * .13) * fade;`);
+  };
+  mat.sea.customProgramCacheKey = () => 'floor007-sea-gpu-v1';
   const sea = mesh(geo, mat.sea, 0, -0.32, 165);
   sea.castShadow = false;
-  const base = geo.attributes.position.array.slice();
-
   const foam = [];
   for (let i = 0; i < 3; i++) {
     const strip = mesh(new THREE.PlaneGeometry(150 - i * 22, 1.6 + i * .7),
@@ -146,20 +236,10 @@ export function buildSea(THREE, mat, mesh, scene) {
   const sparkles = new THREE.Points(sparkleGeo,
     new THREE.PointsMaterial({ color: 0xeafcff, size: .55, transparent: true, opacity: .75 }));
   scene.add(sparkles);
-
   return {
     sea, foam, sparkles,
     update(t) {
-      const p = geo.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const x = base[i * 3], z = base[i * 3 + 2];
-        // 近岸浪高漸入（世界 z 78→105）：岸邊浪峰最高約 -0.22，永遠低於沙灘面，不穿模。
-        const shore = Math.min(1, Math.max(0, (165 + z - 78) / 27));
-        const fade = shore * shore * (3 - 2 * shore);
-        p.setY(i, (Math.sin(x * .11 + t * 1.15) * .16 + Math.cos(z * .17 + t * .8) * .13) * fade);
-      }
-      p.needsUpdate = true;
-      geo.computeVertexNormals(); // 法線跟著浪走，海面反光才會動
+      seaUniforms.uSeaTime.value = t;
       if (mat.sea.map) { mat.sea.map.offset.x = t * .008; mat.sea.map.offset.y = t * .005; }
       foam.forEach((f, i) => { f.position.z = 84 + i * 5.5 + Math.sin(t * .7 + i * 1.4) * 1.5; f.material.opacity = .26 + Math.sin(t * .7 + i) * .1; });
       sparkles.material.opacity = .5 + Math.sin(t * 2.2) * .28;
@@ -293,11 +373,16 @@ export function buildAudience(THREE, scene) {
   const arms = new THREE.InstancedMesh(armGeo, new THREE.MeshStandardMaterial({ color: 0xe8c39a, roughness: .85 }), COUNT);
   arms.castShadow = false;
   scene.add(bodies, heads, arms);
-  let excitement = 0;
+  let excitement = 0, frame = 0, pendingDt = 0;
   return {
     bodies, heads, count: seats.length,
     cheer() { excitement = 1; },
     update(t, dt) {
+      // 觀眾降頻：420 人 × 3 實例改約 20Hz 更新（歡呼時 30Hz），矩陣運算降約 2/3。
+      frame++; pendingDt += dt;
+      const every = excitement > .05 ? 2 : 3;
+      if (frame % every !== 0) return;
+      dt = pendingDt; pendingDt = 0;
       excitement = Math.max(0, excitement - dt * .35);
       const amp = .07 + excitement * .5;
       seats.forEach((s, i) => {

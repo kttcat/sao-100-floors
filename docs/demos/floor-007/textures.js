@@ -89,5 +89,25 @@ export function makeTextures(THREE) {
     }
   }, 8);
 
-  return { plaster, sand, stone, facade, sea };
+  // 生活痕跡 atlas：一張 Canvas 畫 8 塊招牌／菜單／價格卡，零新增圖片檔。
+  const signs = canvasTexture(THREE, 512, (g, s) => {
+    const cards = [
+      ['沃爾普塔賭場', 'VOLUPTA', '#173d75', '#ffd166'], ['鬥技場門票', '30 / 80 VC', '#a63d40', '#fff3d6'],
+      ['巨蟹 vs 鬣犬', '賠率即情報', '#146c7e', '#ffffff'], ['海濱小吃', '椰子飲 12 VC', '#f7f1df', '#8a4526'],
+      ['香料市集', '耐熱香料', '#7a4a8c', '#ffffff'], ['情報屋', '阿爾戈在門前', '#243447', '#9fd3e2'],
+      ['常夏旅店', '海景房', '#2456a6', '#ffffff'], ['籌碼兌換', '100 VC = 1', '#8a6847', '#fff3d6']
+    ];
+    cards.forEach(([title, sub, bg, fg], i) => {
+      const x = (i % 4) * 128, y = Math.floor(i / 4) * 256;
+      g.fillStyle = bg; g.fillRect(x, y, 128, 256);
+      g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(x + 8, y + 8, 112, 240);
+      g.fillStyle = fg; g.textAlign = 'center';
+      g.font = 'bold 25px system-ui, sans-serif';
+      [...title].forEach((ch, j) => g.fillText(ch, x + 64, y + 52 + j * 31));
+      g.font = 'bold 15px system-ui, sans-serif'; g.fillText(sub, x + 64, y + 232);
+    });
+  });
+  signs.repeat.set(1, 1);
+
+  return { plaster, sand, stone, facade, sea, signs };
 }
