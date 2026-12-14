@@ -218,3 +218,45 @@ export function buildWeather(THREE, mesh, scene) {
     }
   };
 }
+
+// 海鷗群：繞海濱盤旋、雙翼振翅，驟雨時降低高度加速返巢。
+export function buildGulls(THREE, mesh, scene) {
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0x8fa3ad, roughness: .8, side: THREE.DoubleSide });
+  const wingGeo = new THREE.PlaneGeometry(2.3, .62, 4, 1);
+  wingGeo.translate(1.15, 0, 0);
+  const gulls = [];
+  for (let i = 0; i < 11; i++) {
+    const g = new THREE.Group();
+    const body = mesh(new THREE.SphereGeometry(.34, 10, 8), bodyMat, 0, 0, 0, g);
+    body.scale.set(1, .72, 1.9); body.castShadow = false;
+    mesh(new THREE.ConeGeometry(.16, .55, 8), tipMat, 0, .05, .85, g).rotation.x = Math.PI / 2;
+    const wl = mesh(wingGeo, tipMat, 0, .12, 0, g);
+    const wr = mesh(wingGeo, tipMat, 0, .12, 0, g);
+    wr.scale.x = -1;
+    wl.castShadow = wr.castShadow = false;
+    scene.add(g);
+    gulls.push({
+      group: g, wl, wr,
+      radius: 34 + (i % 5) * 11,
+      height: 19 + (i % 4) * 4.5,
+      speed: .14 + (i % 3) * .035,
+      phase: i * .57,
+      centerZ: 34 + (i % 3) * 16
+    });
+  }
+  return {
+    gulls,
+    update(t, raining) {
+      gulls.forEach((g, i) => {
+        const a = t * g.speed * (raining ? 1.5 : 1) + g.phase;
+        const h = g.height - (raining ? 7 : 0) + Math.sin(t * .9 + i) * 1.1;
+        g.group.position.set(Math.cos(a) * g.radius, h, g.centerZ + Math.sin(a) * g.radius * .62);
+        g.group.rotation.y = -a;
+        const flap = Math.sin(t * (raining ? 11 : 7) + i * 1.3) * .62;
+        g.wl.rotation.z = flap;
+        g.wr.rotation.z = -flap;
+      });
+    }
+  };
+}
