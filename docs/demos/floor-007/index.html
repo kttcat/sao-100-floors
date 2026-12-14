@@ -327,13 +327,14 @@ function applyChamberState(open) {
   chamber.visible = open;
   controls.maxPolarAngle = open ? Math.PI * .85 : Math.PI * .495;
   controls.minDistance = open ? 3 : 8;
+  controls.maxDistance = open ? 10 : 160; // 密室內鎖拉遠距離，避免鏡頭退出牆外穿幫
   if (typeof window !== 'undefined' && window.__F007_SHARED__) window.__F007_SHARED__.chamber = open;
 }
 function toggleChamber(force) {
   const next = force ?? !chamberOpen;
   applyChamberState(next);
   if (next) {
-    flyTo({ pos: [0, -11.5, -27], target: [0, -14.5, -42], label: '地下密室：染色桶與封蠟帳本' });
+    flyTo({ pos: [0, -12, -33.5], target: [0, -14.2, -41], label: '地下密室：染色桶與封蠟帳本' }); // 鏡頭停在南牆（z=-30）內側
     setStatus('🔓 潛入地下密室：染色劑、鐵籠與封蠟帳本（點籌碼箱 +300 VC，Esc 返回）');
     beep(660, .25);
   } else {
@@ -524,6 +525,7 @@ document.querySelector('.bar').addEventListener('click', (event) => {
     mat.windowGlow.emissiveIntensity = state.night ? 1.9 : .12;
     braziers.forEach(b => b.light.intensity = state.night ? 55 : 0);
     lighting.setNight(state.night);
+    applyEnvIntensity(state.night ? .25 : 1); // 夜賽壓低天空環境光，避免金屬在夜裡過亮
     btn.textContent = state.night ? '切換日賽' : '切換夜賽';
     setStatus(state.night ? '夜賽：水晶燈串與火盆暖光' : '日賽：常夏烈日');
   }
@@ -536,6 +538,7 @@ document.querySelector('.bar').addEventListener('click', (event) => {
 // ---- 全服共用資產（相對路徑零複製，全部降級保護）----
 // PBR 貼圖、情報商阿爾戈、雕花火盆皆為增強層：載入失敗保留 Canvas 貼圖與程序化幾何，不黑畫面。
 const sharedFx = { argo: null, argoBaseY: 0 };
+const ecoMode = new URLSearchParams(location.search).get('eco') === '1';
 if (typeof window !== 'undefined') window.__F007_SHARED__ = { pbr: 0, argo: false, braziers: 0, env: 0, chamber: chamberOpen, chipBoxClaimed };
 
 function applyPBR(material, prefix, repeatX, repeatY) {
@@ -563,10 +566,13 @@ function applyPBR(material, prefix, repeatX, repeatY) {
     material.needsUpdate = true;
   }, undefined, () => {});
 }
-applyPBR(mat.white, 'plaster', 2, 2);       // 大賭場與聖托里尼白屋
-applyPBR(mat.stone, 'castle_stone', 4, 2);  // 看台與石柱
-applyPBR(mat.iron, 'dark_iron', 2, 2);      // 中央鐵盤與籠門
-applyPBR(mat.roof, 'roof', 2, 2);           // 出口屋頂與遮陽棚
+// eco=1 跳過 12 張 PBR .webp，保留 Canvas 貼圖，低階手機更友善。
+if (!ecoMode) {
+  applyPBR(mat.white, 'plaster', 2, 2);       // 大賭場與聖托里尼白屋
+  applyPBR(mat.stone, 'castle_stone', 4, 2);  // 看台與石柱
+  applyPBR(mat.iron, 'dark_iron', 2, 2);      // 中央鐵盤與籠門
+  applyPBR(mat.roof, 'roof', 2, 2);           // 出口屋頂與遮陽棚
+}
 
 async function loadSharedModels() {
   // 情報商阿爾戈：賭場階梯旁，呼應「賠率即情報」；待機呼吸微動。
@@ -614,7 +620,7 @@ async function loadSharedModels() {
   } catch (err) { console.warn('[floor-007] 環境件載入失敗，場景照常', err); }
 }
 // 延後載入大模型，避免阻塞首幀；eco 模式跳過（效能優先）。
-if (new URLSearchParams(location.search).get('eco') !== '1') {
+if (!ecoMode) {
   if ('requestIdleCallback' in window) requestIdleCallback(() => loadSharedModels(), { timeout: 4000 });
   else setTimeout(loadSharedModels, 1200);
 }
@@ -629,15 +635,37 @@ async function bootShared() {
     const vfx = await import(SHARED.saoVfx);
     if (typeof vfx.initSaoVfx === 'function') vfx.initSaoVfx();
   } catch { /* 特效為增強層，缺席不影響 Demo */ }
+}
+bootShared();
+
+// 天空 HDR 環境光：獨立於 LINK START 載入（不排隊等登入模組），失敗明示不靜默。
+// 金屬／水面吃較多反射、一般材質壓低，避免整場被環境光洗白；eco 模式跳過。
+function applyEnvIntensity(factor) {
+  const seen = new Set();
+  scene.traverse((obj) => {
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of mats) {
+      if (!m || seen.has(m) || !('envMapIntensity' in m)) continue;
+      seen.add(m);
+      if (m.userData.envBase === undefined)
+        m.userData.envBase = m.metalness >= .5 ? .9 : (m === mat.sea || m === mat.water ? .7 : .35);
+      m.envMapIntensity = m.userData.envBase * factor;
+    }
+  });
+}
+async function loadSkyEnvironment() {
+  if (new URLSearchParams(location.search).get('eco') === '1') return;
   try {
     const { RGBELoader } = await import('three/addons/loaders/RGBELoader.js');
     new RGBELoader().load(SHARED.skyHdr, (hdr) => {
       hdr.mapping = THREE.EquirectangularReflectionMapping;
       scene.environment = hdr;
-    }, undefined, () => {});
-  } catch { /* HDRI 為增強層 */ }
+      applyEnvIntensity(state.night ? .25 : 1);
+      if (typeof window !== 'undefined') window.__F007_SHARED__.skyEnv = true;
+    }, undefined, (err) => console.warn('[floor-007] 天空 HDR 載入失敗，金屬反射降級', err));
+  } catch (err) { console.warn('[floor-007] RGBELoader 載入失敗，金屬反射降級', err); }
 }
-bootShared();
+loadSkyEnvironment();
 
 const clock = new THREE.Clock();
 function animate() {
