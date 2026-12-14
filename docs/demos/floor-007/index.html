@@ -40,7 +40,7 @@
   <p id="oddsNote">讀機關狀態，再下注；彩池抽成 10%。</p>
 </aside>
 <nav class="bar" aria-label="鬥技場機關">
-  <button class="primary" data-gimmick="platform">中央鐵盤升降</button>
+  <button data-gimmick="platform">中央鐵盤升降</button>
   <button data-gimmick="mist">石柱水霧</button>
   <button data-gimmick="wet">地面灑水</button>
   <button data-gimmick="gates">雙籠門開啟</button>
@@ -219,11 +219,12 @@ let platformTarget = .3;
 let chips=500,bet=null,anomaly=false,audioCtx=null;
 function calcOdds(){let crab=50,hound=50;if(state.platformUp)crab+=18;if(state.wet)hound-=20;if(state.mist)hound+=15;if(state.night)hound+=10;if(anomaly)hound+=12;const total=crab+hound,rake=.9;return{crab:Math.max(1.15,total*rake/crab),hound:Math.max(1.15,total*rake/hound),crabPower:crab,houndPower:hound};}
 function renderOdds(){const o=calcOdds();document.querySelector('#oddsCrab').textContent=o.crab.toFixed(2)+'x';document.querySelector('#oddsHound').textContent=o.hound.toFixed(2)+'x';document.querySelector('#chips').textContent=chips;document.querySelector('#betInfo').textContent=bet?`已押 ${bet==='crab'?'巨蟹':'鬣犬'} 100 VC`:'未下注';}
-function beep(freq,dur=.18){try{audioCtx??=new AudioContext();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='triangle';o.frequency.value=freq;g.gain.setValueAtTime(.12,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur);}catch{}}
+function beep(freq,dur=.18){try{audioCtx??=new AudioContext();if(audioCtx.state==='suspended')audioCtx.resume();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='triangle';o.frequency.value=freq;g.gain.setValueAtTime(.12,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur);}catch{}}
 document.querySelector('#betCrab').onclick=()=>{if(chips>=100&&!bet){chips-=100;bet='crab';renderOdds();setStatus('已押巨蟹 100 VC');}};
 document.querySelector('#betHound').onclick=()=>{if(chips>=100&&!bet){chips-=100;bet='hound';renderOdds();setStatus('已押鬣犬 100 VC');}};
-document.querySelector('#anomaly').onclick=()=>{anomaly=!anomaly;document.querySelector('#oddsNote').textContent=anomaly?'異常：觀眾聲浪寂靜，冷門鬣犬注碼暴增——情報還是陷阱？':'讀機關狀態，再下注；彩池抽成 10%。';renderOdds();};
-document.querySelector('#settle').onclick=()=>{const o=calcOdds();const winner=Math.random()*(o.crabPower+o.houndPower)<o.crabPower?'crab':'hound';beep(880,.35);if(bet===winner){const pay=Math.round(100*(winner==='crab'?o.crab:o.hound));chips+=pay;setStatus(`結算：${winner==='crab'?'巨蟹':'鬣犬'}勝，派彩 ${pay} VC`);}else setStatus(`結算：${winner==='crab'?'巨蟹':'鬣犬'}勝${bet?'，注碼沒收':''}`);bet=null;anomaly=false;renderOdds();};
+const anomalyBtn=document.querySelector('#anomaly');
+anomalyBtn.onclick=()=>{anomaly=!anomaly;anomalyBtn.classList.toggle('active',anomaly);document.querySelector('#oddsNote').textContent=anomaly?'異常：觀眾聲浪寂靜，冷門鬣犬注碼暴增——情報還是陷阱？':'讀機關狀態，再下注；彩池抽成 10%。';renderOdds();};
+document.querySelector('#settle').onclick=()=>{const o=calcOdds();const winner=Math.random()*(o.crabPower+o.houndPower)<o.crabPower?'crab':'hound';beep(880,.35);if(bet===winner){const pay=Math.round(100*(winner==='crab'?o.crab:o.hound));chips+=pay;setStatus(`結算：${winner==='crab'?'巨蟹':'鬣犬'}勝，派彩 ${pay} VC`);}else setStatus(`結算：${winner==='crab'?'巨蟹':'鬣犬'}勝${bet?'，注碼沒收':''}`);bet=null;anomaly=false;anomalyBtn.classList.remove('active');document.querySelector('#oddsNote').textContent='讀機關狀態，再下注；彩池抽成 10%。';renderOdds();};
 renderOdds();
 document.querySelector('.bar').addEventListener('click', (event) => {
   const btn = event.target.closest('button'); if (!btn) return;
