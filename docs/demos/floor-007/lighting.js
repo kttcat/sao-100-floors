@@ -31,6 +31,8 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
       uTexel: { value: new THREE.Vector2(1 / size.x, 1 / size.y) },
       uNear: { value: camera.near },
       uFar: { value: camera.far },
+      uTanHalfFov: { value: Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) },
+      uAspect: { value: camera.aspect },
       uNight: { value: night ? 1 : 0 }
     };
     const gradeMat = new THREE.ShaderMaterial({
@@ -41,23 +43,42 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
         varying vec2 vUv;
         uniform sampler2D tDiffuse; uniform sampler2D tDepth;
         uniform vec2 uTexel; uniform float uNear; uniform float uFar; uniform float uNight;
+        uniform float uTanHalfFov; uniform float uAspect;
         float viewZ(vec2 uv){
           float d = texture2D(tDepth, uv).x;
           return (uNear * uFar) / ((uFar - uNear) * d - uFar); // 負值，越近越接近 0
         }
+        // 法線重建（借 041 slope 工法）：深度→視空間位置→螢幕導數叉積得法線，
+        // 接觸陰影只壓凹縫、不描建築對天空的外輪廓黑邊。
+        vec3 viewPos(vec2 uv){
+          float dist = -viewZ(uv);
+          vec2 ndc = uv * 2.0 - 1.0;
+          return vec3(ndc.x * uAspect * uTanHalfFov * dist, ndc.y * uTanHalfFov * dist, -dist);
+        }
         void main(){
           vec3 col = texture2D(tDiffuse, vUv).rgb;
-          float centerZ = viewZ(vUv);
-          // 接觸陰影：鄰域有更靠近鏡頭的表面（牆腳／階梯縫／拱門內側）時壓暗交界。
+          vec3 centerPos = viewPos(vUv);
+          vec3 normal = normalize(cross(dFdx(centerPos), dFdy(centerPos)));
+          if (normal.z < 0.0) normal = -normal; // 朝向鏡頭
+          // 14 點黃金角螺旋 SSAO：只計法線半球內、近距離的遮蔽，輪廓邊深度跳變自動排除。
           float occ = 0.0;
           vec2 offs[8];
           offs[0]=vec2( 3.0, 0.0); offs[1]=vec2(-3.0, 0.0); offs[2]=vec2(0.0, 3.0); offs[3]=vec2(0.0,-3.0);
           offs[4]=vec2( 2.2, 2.2); offs[5]=vec2(-2.2, 2.2); offs[6]=vec2(2.2,-2.2); offs[7]=vec2(-2.2,-2.2);
-          for (int i = 0; i < 8; i++) {
-            float nz = viewZ(vUv + offs[i] * uTexel);
-            occ += clamp((nz - centerZ - 0.12) / 1.6, 0.0, 1.0);
+          float radiusPx = clamp(90.0 / max(-centerPos.z, 1.0), 2.0, 7.0);
+          for (int i = 0; i < 14; i++) {
+            float fi = float(i);
+            float ang = fi * 2.399963; // 黃金角
+            float rad = radiusPx * sqrt((fi + .5) / 14.0);
+            vec2 suv = vUv + vec2(cos(ang), sin(ang)) * rad * uTexel;
+            vec3 sp = viewPos(suv);
+            vec3 delta = sp - centerPos;
+            float dist = length(delta);
+            float facing = max(dot(normal, delta / max(dist, .001)) - .18, 0.0);
+            float range = clamp(1.0 - dist / 3.2, 0.0, 1.0);
+            occ += facing * range;
           }
-          occ /= 8.0;
+          occ = clamp(occ / 7.0, 0.0, 1.0);
           float aoStrength = mix(0.42, 0.26, uNight);
           col *= 1.0 - occ * aoStrength;
           // 鄰域泛光：只取高亮鄰居（水晶燈／彩窗／染色桶），低成本近似 quarter-res bloom。
@@ -88,6 +109,8 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
         uniforms.uNight.value = nightMix;
         uniforms.uNear.value = camera.near;
         uniforms.uFar.value = camera.far;
+        uniforms.uAspect.value = camera.aspect;
+        uniforms.uTanHalfFov.value = Math.tan(camera.fov * Math.PI / 360);
         renderer.setRenderTarget(target);
         renderer.render(scene, camera);
         renderer.setRenderTarget(null);

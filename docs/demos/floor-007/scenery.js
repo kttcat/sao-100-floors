@@ -152,6 +152,14 @@ export function buildHouses(THREE, mat, mesh, scene) {
     } else {
       mesh(new THREE.BoxGeometry(w2 + .6, .4, d * .72 + .6), mat.roof, -w * .1, h1 + h2 + .2, -.4, g);
     }
+    // 屋簷線腳＋藍窗框：局部座標貼合立面（+z 面），跟著 g 旋轉，零浮空錯位。
+    mesh(new THREE.BoxGeometry(w + .5, .26, d + .5), mat.white, 0, h1 + .12, 0, g);
+    mesh(new THREE.BoxGeometry(w2 + .45, .22, d * .72 + .45), mat.cobalt, -w * .1, h1 + h2 + .1, -.4, g);
+    for (const wx of [-w * .28, w * .28]) {
+      mesh(new THREE.BoxGeometry(1.05, 1.45, .12), mat.cobalt, wx, h1 * .55, d / 2 + .04, g);
+      mesh(new THREE.BoxGeometry(.82, 1.22, .14), mat.windowGlow, wx, h1 * .55, d / 2 + .05, g);
+    }
+    mesh(new THREE.BoxGeometry(1.15, 2.1, .12), mat.cobalt, 0, 1.05, d / 2 + .04, g); // 藍門
     placed++;
   }
   return placed;
@@ -214,8 +222,23 @@ export function buildSea(THREE, mat, mesh, scene) {
   geo.rotateX(-Math.PI / 2);
   // GPU 海面：vertex shader 位移＋解析法線，CPU 不再逐幀改 2,117 頂點與 computeVertexNormals。
   const seaUniforms = { uSeaTime: { value: 0 } };
+  const prevSeaCompile = mat.sea.onBeforeCompile;
   mat.sea.onBeforeCompile = (shader) => {
+    if (prevSeaCompile) prevSeaCompile(shader); // 保留風化 shader，不覆蓋
     shader.uniforms.uSeaTime = seaUniforms.uSeaTime;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>',
+      '#include <common>\nvarying vec3 vSeaWorld;')
+      .replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nvSeaWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uSeaTime;\nvarying vec3 vSeaWorld;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        // 動態泡沫：依海岸距離 shore 產生波紋帶，取代長方形白浪條。
+        float shoreD = vSeaWorld.z - 72.0;
+        float foamBand = smoothstep(26.0, 2.0, shoreD) * smoothstep(-4.0, 3.0, shoreD);
+        float foamWave = .5 + .5 * sin(shoreD * 1.35 - uSeaTime * 1.7 + sin(vSeaWorld.x * .23) * 2.2);
+        float foam = foamBand * smoothstep(.62, .95, foamWave);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.98, 1.0, 1.0), foam * .75);`);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uSeaTime;')
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -232,14 +255,7 @@ export function buildSea(THREE, mat, mesh, scene) {
   mat.sea.customProgramCacheKey = () => 'floor007-sea-gpu-v1';
   const sea = mesh(geo, mat.sea, 0, -0.32, 165);
   sea.castShadow = false;
-  const foam = [];
-  for (let i = 0; i < 3; i++) {
-    const strip = mesh(new THREE.PlaneGeometry(150 - i * 22, 1.6 + i * .7),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .34 - i * .08, depthWrite: false }),
-      0, .04 + i * .015, 84 + i * 5.5);
-    strip.rotation.x = -Math.PI / 2; strip.castShadow = false; strip.receiveShadow = false;
-    foam.push(strip);
-  }
+  const foam = []; // 白浪改走海面 shader 動態泡沫，不再用長方形 Plane 條。
   const sparkleGeo = new THREE.BufferGeometry();
   const pts = [];
   for (let i = 0; i < 420; i++) pts.push((Math.random() - .5) * 300, .12, 92 + Math.random() * 105);
@@ -252,7 +268,6 @@ export function buildSea(THREE, mat, mesh, scene) {
     update(t) {
       seaUniforms.uSeaTime.value = t;
       if (mat.sea.map) { mat.sea.map.offset.x = t * .008; mat.sea.map.offset.y = t * .005; }
-      foam.forEach((f, i) => { f.position.z = 84 + i * 5.5 + Math.sin(t * .7 + i * 1.4) * 1.5; f.material.opacity = .26 + Math.sin(t * .7 + i) * .1; });
       sparkles.material.opacity = .5 + Math.sin(t * 2.2) * .28;
     }
   };
@@ -833,19 +848,27 @@ export function buildBakedArchitecture(THREE, scene, createGeometryBaker) {
       const [gx,gy,gz]=local(Math.cos(t)*2.62,6.2+Math.sin(t)*2.62,.68);
       baker.add(new THREE.BoxGeometry(.5,.3,.18),{matrix:M(gx,gy,gz,ry,0,t+Math.PI/2),color:0xd9a441}); }
   }
-  // 賭場迎賓藍白條紋垂墜帆布棚（分段 panel 等效，波浪下擺）
-  for(const side of [-1,1]) for(let j=0;j<10;j++) for(let l=0;l<5;l++){
-    const u=j/10, v=l/5, x=side*9.5+(u-.5)*5.5, y=3.7-.9*v-.16*Math.sin(v*Math.PI)-.1*Math.sin(u*Math.PI)*v, z=-42+v*2.6;
-    baker.add(new THREE.BoxGeometry(.58,.06,.56),{matrix:M(x,y,z,0,-.32,0),color:j%2?0xfff4d8:0x2456a6});
-  }
-  // 白屋屋簷線腳＋藍窗框（大道與海濱兩排）
-  for(let i=0;i<14;i++){ const side=i%2?1:-1, x=side*(13+(i%3)*4.5), z=-46+Math.floor(i/2)*7;
-    baker.add(new THREE.BoxGeometry(4.6,.28,4.6),{matrix:M(x,3.55,z,side*.12),color:0xffffff});
-    baker.add(new THREE.BoxGeometry(4.9,.16,4.9),{matrix:M(x,3.78,z,side*.12),color:0x2456a6});
-    for(const wx of [-1.2,1.2]) baker.add(new THREE.BoxGeometry(.95,1.25,.14),
-      {matrix:M(x+wx-side*2.32,1.9,z,Math.PI/2),color:0x2456a6});
-  }
   const mesh=baker.build({roughness:.88}); mesh.name='bakedArchitecture'; scene.add(mesh);
+  // 賭場迎賓藍白條紋垂墜帆布棚：連續曲面 panel 網格（共用取樣函式，零方塊拼湊、零懸空）。
+  const awningBaker = createGeometryBaker(THREE);
+  const V = THREE.Vector3;
+  for (const side of [-1, 1]) {
+    const shape = (u, v) => new V(
+      side * 9.5 + (u - .5) * 5.5,
+      3.7 - .9 * v - .18 * Math.sin(v * Math.PI) - .12 * Math.sin(u * Math.PI) * v,
+      -42 + v * 2.6);
+    for (let j = 0; j < 10; j++) for (let l = 0; l < 6; l++) {
+      const u0 = j / 10, u1 = (j + 1) / 10, v0 = l / 6, v1 = (l + 1) / 6;
+      awningBaker.addPanel(shape(u0, v0), shape(u1, v0), shape(u1, v1), shape(u0, v1),
+        { color: j % 2 ? 0xfff4d8 : 0x2456a6, shade: .94 + .06 * Math.cos(l) });
+    }
+    // 支柱落地，棚面不再懸空
+    for (const px of [-2.6, 2.6]) awningBaker.add(new THREE.CylinderGeometry(.07, .09, 2.85, 8),
+      { matrix: M(side * 9.5 + px, 1.42, -39.55), color: 0x8a6847 });
+  }
+  const awning = awningBaker.build({ roughness: .85, side: THREE.DoubleSide });
+  awning.name = 'awningPanels'; scene.add(awning);
+  // 白屋線腳／窗框已移入 buildHouses 局部群組貼合牆面，此處不再放世界座標浮空件。
   return mesh;
 }
 // 生活小物密度：窗框／花盆紅花／門階／曬衣繩彩衣／牆腳污漬貼片，烘焙合併零新增 draw call 負擔。
@@ -871,4 +894,29 @@ export function buildLifeProps(THREE, scene, createGeometryBaker) {
   for(let i=0;i<12;i++) baker.add(new THREE.BoxGeometry(2.2,.8,.06),{matrix:M(-12+i*2.2,.4,-45.6),color:0x9b8a72});
   const mesh=baker.build({roughness:.95}); mesh.name='lifeProps'; scene.add(mesh);
   return mesh;
+}
+
+// 地形三層高差：南側石階護岸（廣場→沙灘→海）＋鬥技場外圈階梯台地＋賭場南側台階，
+// 消除圓餅平地感；全部程序化幾何，不抬升既有玩法座標。
+export function buildTerrainTerraces(THREE, mat, mesh, scene) {
+  const g = new THREE.Group(); scene.add(g);
+  // 南側護岸三階：z 68→80 逐階下降，石塊色階靠材質風化＋接地 AO。
+  const steps = [[68.5, .62], [72.5, .42], [76.5, .22]];
+  for (const [z, h] of steps) {
+    const step = mesh(new THREE.BoxGeometry(150, h, 4.2), mat.stone, 0, h / 2 - .05, z, g);
+    step.castShadow = false;
+  }
+  for (let x = -72; x <= 72; x += 6) // 護岸石塊縫：凹凸交錯小石墩
+    mesh(new THREE.BoxGeometry(2.6, .5, .5), mat.stone, x + ((x / 6) % 2) * 1.4, .28, 70.6, g).castShadow = false;
+  // 鬥技場外圈兩層台地環（r 40.5 / 44），南北大道缺口留通路感靠低高度不擋探索。
+  for (const [r, h] of [[40.5, .5], [44.5, .28]]) {
+    const ring = mesh(new THREE.CylinderGeometry(r, r + .6, h, 72, 1, true), mat.stone, 0, h / 2 - .04, 0, g);
+    ring.castShadow = false;
+    const tread = mesh(new THREE.RingGeometry(r - 3.6, r, 72), mat.stone, 0, h - .03, 0, g);
+    tread.rotation.x = -Math.PI / 2; tread.castShadow = false;
+  }
+  // 賭場南側迎賓台階三層（大道北端銜接賭場基座）
+  for (let s = 0; s < 3; s++)
+    mesh(new THREE.BoxGeometry(16 - s * 2, .22, 1.1), mat.stone, 0, .12 + s * .2, -44.6 - s * 1.05, g).castShadow = false;
+  return g;
 }

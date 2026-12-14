@@ -45,6 +45,12 @@
   body.exploring #joystick{display:block}
   body.clean #topCapsule,body.clean #joystick{display:none!important}
   @media(max-width:640px){.hud{top:12px!important}.hud p{display:none}#odds{bottom:calc(128px + env(safe-area-inset-bottom))!important}}
+  /* UI 收斂（041 留白規格）：頂部膠囊＋底部景點膠囊為主，說明文字與 badge 不佔畫面。 */
+  .hud{top:12px}.hud h1{font-size:16px;margin:0}.hud p{display:none}
+  #lightingBadge{display:none}
+  #status{left:50%;right:auto;top:12px;transform:translateX(-50%);background:rgba(16,42,58,.5);color:#fff;font-size:12px;padding:6px 12px;backdrop-filter:blur(8px);max-width:min(520px,calc(100vw - 220px));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #saoHud{top:44px;transform:scale(.82);transform-origin:top left;opacity:.92}
+  @media(max-width:640px){#status{max-width:calc(100vw - 24px);top:52px}.hud h1{font-size:14px}}
 </style>
 <script type="importmap">
 {"imports":{"three":"../floor-041/three.module.min.js"}}
@@ -93,7 +99,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { makeTextures } from './textures.js';
-import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails, buildBakedArchitecture, buildLifeProps } from './scenery.js';
+import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails, buildBakedArchitecture, buildLifeProps, buildTerrainTerraces } from './scenery.js';
 import { createFloorLighting } from './lighting.js';
 import { buildChamber, createChamberStory, CHAMBER_VIEW } from './chamber.js';
 import { createGeometryBaker } from './baker.js';
@@ -236,6 +242,7 @@ const monsters = buildMonsters(THREE, mat, mesh, scene); // 巨蟹 vs 鬣犬入�
 const grounding = buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBaker); // 懸鏈線彩旗＋腳底陰影貼花（接地 B 包）
 buildBakedArchitecture(THREE, scene, createGeometryBaker); // baker 手刻：石塊牆／拱肋／條紋棚／屋簷線腳（合併 1 draw call）
 buildLifeProps(THREE, scene, createGeometryBaker); // 生活小物：窗框／花盆／門階／曬衣繩／牆腳污漬（烘焙合併）
+buildTerrainTerraces(THREE, mat, mesh, scene); // 三層高差：護岸石階＋台地環＋賭場台階
 const ground = mesh(new THREE.CircleGeometry(90, 72), mat.beach, 0, -0.05, 0);
 ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
 
