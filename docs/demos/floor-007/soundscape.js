@@ -3,10 +3,10 @@
 // 對接 audio.md：籠門鐵鏈四道音高辨位、海浪拍岸、觀眾歡呼／異常寂靜、主城→野外→鬥技場→Boss 切歌。
 
 const MUSIC = {
-  town:  { src: '../../../floors/floor-007/audio/floor-007-town-theme.ogg',    vol: .34 }, // 100 BPM G 大調
-  field: { src: '../../../floors/floor-007/audio/floor-007-field-ambience.ogg', vol: .30 }, // 72 BPM A 小調
-  arena: { src: '../../../floors/floor-007/audio/floor-007-arena-drums.ogg',    vol: .36 }, // 96 BPM 鼓點
-  boss:  { src: '../../../floors/floor-007/audio/floor-007-boss-theme.ogg',     vol: .40 }  // 132 BPM D 小調
+  town:  { file: 'floor-007-town-theme',    vol: .34 }, // 100 BPM G 大調
+  field: { file: 'floor-007-field-ambience', vol: .30 }, // 72 BPM A 小調
+  arena: { file: 'floor-007-arena-drums',    vol: .36 }, // 96 BPM 鼓點
+  boss:  { file: 'floor-007-boss-theme',     vol: .40 }  // 132 BPM D 小調
 };
 
 export function createSoundscape({ eco = false } = {}) {
@@ -131,7 +131,12 @@ export function createSoundscape({ eco = false } = {}) {
     if (eco || tracks[z] === null) return null;
     if (!tracks[z]) {
       try {
-        const a = new Audio(MUSIC[z].src);
+        const probe = document.createElement('audio');
+        const ext = probe.canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : (probe.canPlayType('audio/mp4') ? 'm4a' : 'ogg');
+        const bases = ['../../../floors/floor-007/audio/', '../../floors/floor-007/audio/', './audio/'];
+        const a = new Audio(bases[0] + MUSIC[z].file + '.' + ext);
+        let bi = 0;
+        a.addEventListener('error', () => { if (++bi < bases.length) { a.src = bases[bi] + MUSIC[z].file + '.' + ext; a.load(); } }, { once: false });
         a.loop = true; a.preload = 'auto'; a.volume = 0;
         a.addEventListener('error', () => { tracks[z] = null; }, { once: true });
         tracks[z] = a;
@@ -182,9 +187,8 @@ export function createSoundscape({ eco = false } = {}) {
       if (!ctx || !unlocked) return;
       try {
         const L = ctx.listener, p = camera.position;
-        const fwd = { x: -Math.sin(camera.rotation.y) * Math.cos(camera.rotation.x),
-                      y: Math.sin(camera.rotation.x),
-                      z: -Math.cos(camera.rotation.y) * Math.cos(camera.rotation.x) };
+        const e = camera.matrixWorld.elements; // 前向 = -Z 軸，零依賴讀矩陣
+        const fwd = { x: -e[8], y: -e[9], z: -e[10] };
         if (L.positionX) {
           const t = ctx.currentTime;
           L.positionX.setTargetAtTime(p.x, t, .05); L.positionY.setTargetAtTime(p.y, t, .05); L.positionZ.setTargetAtTime(p.z, t, .05);

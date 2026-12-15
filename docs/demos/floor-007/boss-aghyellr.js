@@ -138,6 +138,15 @@ export function createAghyellrBoss(THREE, scene, { onEvent = () => {}, eco = fal
     new THREE.MeshBasicMaterial({ color: 0xe8dcc0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
   shockRing.rotation.x = -Math.PI / 2; shockRing.position.y = .09; scene.add(shockRing);
   let shockT = 99;
+  // 弱點視覺提示：低頭金環＋前腳快破勢橘環（純提示，不改判定）
+  const headWeakRing = new THREE.Mesh(new THREE.TorusGeometry(1.15, .08, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: .92, depthWrite: false }));
+  headWeakRing.position.set(0, .55, .95); headWeakRing.visible = false; headGroup.add(headWeakRing);
+  const legWarnMat = new THREE.MeshBasicMaterial({ color: 0xff5a1e, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  forelegs.forEach(lg => {
+    const r = new THREE.Mesh(new THREE.RingGeometry(.48, .78, 24), legWarnMat);
+    r.rotation.x = -Math.PI / 2; r.position.set(0, .09, .15); r.visible = true; lg.add(r);
+  });
 
   const shards = [];
   const v3 = new THREE.Vector3();
@@ -156,7 +165,7 @@ export function createAghyellrBoss(THREE, scene, { onEvent = () => {}, eco = fal
     setFsm('ENTER', 2.2); roar('roar');
   }
   function stop() {
-    state.active = false; group.visible = false; breath.visible = false; embers.visible = false;
+    state.active = false; group.visible = false; breath.visible = false; embers.visible = false; headWeakRing.visible = false; legWarnMat.opacity = 0;
     shadowRing.material.opacity = 0; setFsm('HIDDEN', 0);
   }
 
@@ -176,15 +185,15 @@ export function createAghyellrBoss(THREE, scene, { onEvent = () => {}, eco = fal
   }
 
   // 玩家揮劍命中：part = 'forelegs' | 'head' | 'body'
-  function applyPlayerHit(baseDamage, partName = 'body') {
+  function applyPlayerHit(baseDamage, partName = 'body', isSkill = false) {
     if (!state.active || state.dead || state.fsm === 'AIRBORNE' || state.fsm === 'ENTER') return null;
-    const mult = state.fsm === 'HEAD_DOWN' && partName === 'head' ? 1.75 : 1;
+    const mult = (state.fsm === 'HEAD_DOWN' && partName === 'head' ? 1.75 : 1) * (isSkill ? 1.6 : 1);
     const dmg = Math.round(baseDamage * mult);
     state.hp = Math.max(0, state.hp - dmg);
-    state.hitstop = .055; // 55ms 頓幀（鐵律 6 的 45–65ms 區間）
+    state.hitstop = isSkill ? .065 : .055; // 劍技頓幀加重，仍在 45–65ms 區間
     let stagger = null;
     if (partName === 'forelegs' && state.fsm !== 'HEAD_DOWN' && state.fsm !== 'FRENZY_TAIL') {
-      state.forelegHp -= dmg;
+      state.forelegHp -= isSkill ? dmg * 2 : dmg; // 劍技雙倍破勢
       if (state.forelegHp <= 0) {
         state.staggerCount += 1;
         state.forelegHp = 450 + state.staggerCount * 250; // 破勢門檻遞增（boss.md）
@@ -201,8 +210,8 @@ export function createAghyellrBoss(THREE, scene, { onEvent = () => {}, eco = fal
     const nextPhase = pct <= .25 ? 3 : pct <= .6 ? 2 : 1;
     if (nextPhase > state.phase && state.hp > 0) state.pendingPhase = nextPhase;
     if (state.hp <= 0) { state.dead = true; setFsm('DEAD', 0); shatter(); }
-    emit('hit', { dmg, part: partName, mult, hp: state.hp });
-    return { dmg, part: partName, mult, stagger, hp: state.hp };
+    emit('hit', { dmg, part: partName, mult, skill: !!isSkill, hp: state.hp });
+    return { dmg, part: partName, mult, skill: !!isSkill, stagger, hp: state.hp };
   }
 
   // 完美彈反：打斷爪擊／掃尾前搖，短暫僵直並給前腳破勢進度
@@ -263,6 +272,13 @@ export function createAghyellrBoss(THREE, scene, { onEvent = () => {}, eco = fal
     headGroup.position.y = state.fsm === 'HEAD_DOWN' ? 1.15 : 3.5 + Math.sin(t * 1.3) * .09;
     headGroup.rotation.x = state.fsm === 'HEAD_DOWN' ? .55 : state.fsm === 'BREATH_PREP' ? -.3 : 0;
     jaw.position.y = state.fsm === 'BREATH_FIRE' ? -.42 : -.08;
+    headWeakRing.visible = state.fsm === 'HEAD_DOWN';
+    if (headWeakRing.visible) {
+      headWeakRing.rotation.z = t * 3.2;
+      headWeakRing.scale.setScalar(1 + Math.sin(t * 10) * .08);
+    }
+    const legLow = state.forelegHp < 180 && state.forelegHp > 0 && state.fsm !== 'HEAD_DOWN' && state.fsm !== 'FRENZY_TAIL';
+    legWarnMat.opacity = legLow ? .5 + Math.sin(t * 14) * .32 : 0;
 
     const facePlayer = (rate) => {
       const want = Math.atan2(px - group.position.x, pz - group.position.z);
@@ -488,5 +504,17 @@ export function buildAegeanBackdrop(THREE, scene) {
     const hill = add(new THREE.SphereGeometry(r, 18, 10), green, x, -r + h, z);
     hill.scale.y = .5;
   }
+  // 遠景道路（視覺引導線，零碰撞）：西往迷宮塔／骸骨草原、東北往萊克西奧。
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0x8fae6d, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
+  const road = (x1, z1, x2, z2, wdt) => {
+    const len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(z2 - z1, x2 - x1);
+    for (const [w2, m, y] of [[wdt + 2.4, edgeMat, .015], [wdt, roadMat, .035]]) {
+      const p = add(new THREE.PlaneGeometry(len, w2), m, (x1 + x2) / 2, y, (z1 + z2) / 2);
+      p.rotation.set(-Math.PI / 2, 0, -ang); p.receiveShadow = true;
+    }
+  };
+  road(-40, -14, -136, -29, 7);   // 逆風之路（西）
+  road(40, -34, 110, -100, 7);    // 順風之路（東北）
   return g;
 }

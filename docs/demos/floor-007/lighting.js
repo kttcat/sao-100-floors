@@ -5,6 +5,7 @@
 export function createFloorLighting(renderer, scene, camera, badgeEl) {
   const ecoParam = new URLSearchParams(location.search).get('eco');
   const lowEnd = Math.min(innerWidth, innerHeight) < 480 && (navigator.hardwareConcurrency || 8) <= 4;
+  const touchNarrow = Math.min(innerWidth, innerHeight) < 640 && matchMedia('(pointer: coarse)').matches; // provisional，待實機 p95 驗
   const eco = ecoParam === '1' || (ecoParam !== '0' && lowEnd);
   let coast = null;      // { render(), resize(), setNight() }
   let pipeline = null;   // aincrad 降級管線
@@ -30,11 +31,13 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
     const THREE = await import('three');
     if (!renderer.capabilities.isWebGL2) throw new Error('coast pipeline requires WebGL2');
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const halfFloat = renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float');
+    const rtType = halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
     const surface = new THREE.WebGLRenderTarget(size.x, size.y, {
-      samples: Math.min(renderer.capabilities.maxSamples || 0, 4)
+      samples: Math.min(renderer.capabilities.maxSamples || 0, touchNarrow ? 2 : 4), type: rtType
     });
     surface.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
-    const lightRT = new THREE.WebGLRenderTarget(Math.ceil(size.x / 4), Math.ceil(size.y / 4), { depthBuffer: false });
+    const lightRT = new THREE.WebGLRenderTarget(Math.ceil(size.x / 4), Math.ceil(size.y / 4), { depthBuffer: false, type: rtType });
     const texel = { value: new THREE.Vector2(1 / size.x, 1 / size.y) };
     const stretch = { value: new THREE.Vector2(2 / camera.projectionMatrix.elements[0], 2 / camera.projectionMatrix.elements[5]) };
     const frustum = { value: new THREE.Vector2(camera.near, camera.far) };
@@ -79,8 +82,8 @@ export function createFloorLighting(renderer, scene, camera, badgeEl) {
         float r=clamp(-p.z*.079,.21,1.96), occ=0.;
         float init=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))))*3.;
         vec2 dir=vec2(cos(init),sin(init));
-        for(int i=0;i<14;i++){
-          float s=(float(i)+1.)/14.;
+        for(int i=0;i<${touchNarrow ? 8 : 14};i++){
+          float s=(float(i)+1.)/${touchNarrow ? '8.' : '14.'};
           vec2 xy=coord+dir*(.057+s*s*.943)*r/(-p.z*stretch);
           vec3 d=eye(xy)-p;
           float dist=max(.00001,length(d));
