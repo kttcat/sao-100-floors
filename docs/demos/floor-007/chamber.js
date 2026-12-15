@@ -19,6 +19,7 @@ export function buildChamber(THREE, mat, tex, mesh, scene) {
   let chamberDyeLight = null;
   let chipBox = null;
   let chipBoxLid = null;
+  let spiceCrate = null;
   let ledger = null;
   let gem = null;
   const dyeBarrels = [];
@@ -67,6 +68,13 @@ export function buildChamber(THREE, mat, tex, mesh, scene) {
     chipBoxLid = mesh(new THREE.BoxGeometry(1.95, .2, 1.5), mat.iron, -1.2, -3.36, 4.7, chamber);
     chipBoxLid.name = 'vaultChipBoxLid';
     mesh(new THREE.TorusGeometry(.42, .07, 8, 24), mat.gold, -1.2, -3.2, 4.7, chamber).rotation.x = Math.PI / 2;
+    // 跨層彩蛋＋二選一：與籌碼箱並排，位置避開右側鐵籠與寶石（外部建議座標會撞籠）。
+    spiceCrate = mesh(new THREE.BoxGeometry(1.55, 1.0, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0xb85d28, emissive: 0x6b2808, emissiveIntensity: .32, roughness: .72 }),
+      1.25, -3.95, 4.7, chamber);
+    spiceCrate.name = 'spiceCrate';
+    mesh(new THREE.BoxGeometry(1.65, .16, 1.3), mat.iron, 1.25, -3.38, 4.7, chamber);
+    mesh(new THREE.BoxGeometry(.9, .34, .04), vaultMat.ledger, 1.25, -3.85, 5.32, chamber); // 第6層→第8層封條牌
 
     chamberTorch = new THREE.PointLight(0xff9436, 60, 34, 1.6);
     chamberTorch.position.set(0, 2.5, 0);
@@ -81,7 +89,7 @@ export function buildChamber(THREE, mat, tex, mesh, scene) {
   const secretCrystal = mesh(new THREE.OctahedronGeometry(.85), vaultMat.dyePurple, 5.5, 2.6, -43.5);
   secretCrystal.name = 'secretCrystal';
   return {
-    group: chamber, hatch, hatchRing, secretCrystal, chipBox, chipBoxLid, dyeBarrels, ledger, decor,
+    group: chamber, hatch, hatchRing, secretCrystal, chipBox, chipBoxLid, spiceCrate, dyeBarrels, ledger, decor,
     update(t, claimed) {
       hatchRing.scale.setScalar(1 + Math.sin(t * 2.4) * .06);
       secretCrystal.rotation.y = t * 1.6;
@@ -90,7 +98,10 @@ export function buildChamber(THREE, mat, tex, mesh, scene) {
       if (gem) { gem.rotation.y = t * .9; gem.position.y = -2.4 + Math.sin(t * 1.8) * .18; }
       if (chamberTorch) chamberTorch.intensity = 56 + Math.sin(t * 10) * 7;
       if (chamberDyeLight) chamberDyeLight.intensity = 22 + Math.sin(t * 2.6) * 5;
-      if (chipBox && !claimed) chipBox.material.emissiveIntensity = .34 + Math.sin(t * 3.2) * .14;
+      if (!claimed) {
+        if (chipBox) chipBox.material.emissiveIntensity = .34 + Math.sin(t * 3.2) * .14;
+        if (spiceCrate) spiceCrate.material.emissiveIntensity = .3 + Math.sin(t * 3.2 + 1.4) * .12;
+      }
     }
   };
 }
@@ -98,14 +109,18 @@ export function buildChamber(THREE, mat, tex, mesh, scene) {
 // 三幕劇情狀態機：act 0 未入 → 1 潛入 → 2 黑幕 → 3 查扣 → 4 完結。
 export function createChamberStory() {
   let act = 0;
+  let heatResist = false;
+  let choice = null; // 'chips' | 'spice'
   const hints = {
     1: '第一幕・潛入：點左側發光染色桶，查地下廄舍的黑幕',
     2: '第二幕・黑幕：染色劑證據確鑿，點中央封蠟帳本核對注碼',
-    3: '第三幕・查扣：帳本對上了，點金色籌碼箱查扣 +300 VC',
-    4: '三幕完結：黑幕曝光，查扣籌碼已入帳（Esc 返回地表）'
+    3: '第三幕・抉擇：點金色籌碼箱查扣 +300 VC，或點紅棕香料箱換耐熱料理（火龍吐息減半）',
+    4: '三幕完結：抉擇已生效（Esc 返回地表）'
   };
   return {
     get act() { return act; },
+    get heatResist() { return heatResist; },
+    get choice() { return choice; },
     enter() {
       if (act === 0) act = 1;
       return hints[act];
@@ -119,9 +134,17 @@ export function createChamberStory() {
       if (act === 1) return '帳本封著蠟，先查染色桶再來對帳';
       return hints[act] || hints[1];
     },
+    inspectSpice() {
+      if (act < 3) return { ok: false, message: '📦 貨箱封條寫著「第 6 層商隊 → 第 8 層」，裝滿耐熱香料。先查染色桶與帳本，才有籌碼交涉。' };
+      if (act === 3) {
+        act = 4; heatResist = true; choice = 'spice';
+        return { ok: true, message: '🍲 用帳本情報換到常夏耐熱香料料理——火龍吐息傷害減半（🔥 耐熱中）' };
+      }
+      return { ok: false, message: heatResist ? '🔥 耐熱料理已生效，去挑戰火龍阿吉埃拉吧' : '📦 香料箱已封存，本輪抉擇已完成' };
+    },
     claim() {
-      if (act === 3) { act = 4; return { ok: true, message: '🎁 ' + hints[4] }; }
-      if (act === 4) return { ok: false, message: '籌碼箱已領取：+300 VC 只限一次' };
+      if (act === 3) { act = 4; choice = 'chips'; return { ok: true, message: '🎁 黑幕曝光！查扣籌碼 +300 VC 已入帳' }; }
+      if (act === 4) return { ok: false, message: choice === 'spice' ? '本輪已換耐熱料理，不能再領籌碼' : '籌碼箱已領取：+300 VC 只限一次' };
       return { ok: false, message: '籌碼箱鎖著：' + (hints[act] || hints[1]) };
     }
   };
