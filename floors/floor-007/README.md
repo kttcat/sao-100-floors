@@ -6,7 +6,7 @@ status: "draft"
 floor_keeper: "@kttcat"
 canon_anchor: true
 diameter_km: 9.4
-recommended_level: "15-19" # 與 quests/ 三檔同步（provisional，維護者裁決中）
+recommended_level: "15-19"
 biome: "常夏海濱與草原、圓形主街區、賭場都市、怪物鬥技場、雙路線通往迷宮塔"
 ai_assisted: true
 ai_role: "人類層主定主題與試驗範圍（對齊原著常夏／賭場／怪物鬥技場基調，戰鬥場景規格為核心）；AI 協助擴寫城市系統、賽事規則、Boss 機制與環境參數，經人工審校"
