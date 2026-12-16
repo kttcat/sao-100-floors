@@ -8,7 +8,7 @@
 // 先試截圖對照風格與幀率，寶箱與灰帽以 ?sharedGlb=all opt-in，?sharedGlb=none 全關；
 // eco 跳過、idle 延後逐件載入、失敗 warn 降級，
 // 手機幀率未實機（provisional）。位置與朝向 provisional 待實機截圖對位。
-// 飛龍 monster_canyon_wyvern floors_usable 020-100 不在此清單，維持 wyvern-shell flag 預設關待維護者確認。
+// 共用模型只用 floors_usable 含 001-100 者；火龍維持 boss-aghyellr.js 程序化實作（維護者 PR #337 裁決）。
 // 快取在 env-model-loader 的 _rawCache（單次下載＋clone）；本檔不重複快取，避免骨骼模型 clone 失真。
 // 香料攤用市集推車（鐵匠攤語意不符）；迷宮塔程序化版已在正確位置，不再疊共用塔模型
 const ENV = [

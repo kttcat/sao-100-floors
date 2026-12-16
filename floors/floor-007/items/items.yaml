@@ -1,4 +1,4 @@
-# Floor 007 道具目錄（v0.3 草稿，本地未送出）
+# Floor 007 道具目錄
 # 標示：canon_anchor = 正史錨點；provisional = 推論可調；unverified = 未查證
 # 價格與 economy-spec.yaml 對齊；本檔不重複定義匯率與抽成，只登記道具面
 floor: 7

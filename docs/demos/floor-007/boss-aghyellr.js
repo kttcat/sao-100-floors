@@ -474,8 +474,6 @@ export function createAghyellrBoss(THREE, scene, { onEvent = () => {}, eco = fal
     setArena(center, r = 17) { root.position.set(center.x, center.y, center.z); arenaR = r; },
     arenaCenter: () => root.position,
     arenaRadius: () => arenaR,
-    // 飛龍外殼選配：程序化龍身 mesh 清單（排除弱點環/警示環/吐息/餘燼，判定座標不碰）。
-    proceduralMeshes: () => { const list = []; group.traverse(o => { if (o.isMesh && o !== breath && o !== headWeakRing && o.geometry?.type !== 'RingGeometry' && o.geometry?.type !== 'TorusGeometry') list.push(o); }); return list; },
     worldPos: (out = new THREE.Vector3()) => out.copy(group.position).add(root.position),
     // 回傳複用座標，呼叫端須即時讀取、不可保留參照。
     parts: () => ({

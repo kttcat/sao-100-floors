@@ -265,7 +265,6 @@ import { initSharedProps } from './shared-props.js';
 import { resolveSpatialHit, autoFaceYaw, dodgeVector, attackMoveFactor, dragonPush, clearInput, attachWeaponToRightHand, createInputBuffer, parryGrade, hitFeedback } from './combat-feel.js';
 import { createHitFeel, feelFromBossEvent } from './hit-feel.js';
 import { resolveSwingLock } from './soft-lock.js';
-import { attachWyvernShell } from './wyvern-shell.js';
 
 
 // 本地 Three（../floor-041 共用檔，相對路徑不複製）無 addons：自研輕量 Orbit（拖曳旋轉／滾輪縮放／雙指捏合）。
@@ -418,8 +417,9 @@ async function initSharedSky() {
     sharedSky.clock = new AincradClock();
     sharedSky.sky = new AincradSky({ renderer, scene, camera, preset, quality: 'mobile' });
     sharedSky.ready = true;
+    skyFx.sky.visible = false; // 共用天空接管：隱藏漸層天空球，免遮蓋星空／月相（維護者 PR #337 指出）
     if (state.night) sharedSky.clock.setHours?.(0); // 夜賽鎖定覆寫 provisional
-  } catch (err) { sharedSky.failed = true; console.warn('[floor-007] 共用天空載入失敗，降級漸層天空', err); }
+  } catch (err) { sharedSky.failed = true; skyFx.sky.visible = true; console.warn('[floor-007] 共用天空載入失敗，降級漸層天空', err); }
 }
 const idleSky = window.requestIdleCallback || ((fn) => setTimeout(fn, 800));
 idleSky(() => initSharedSky());
@@ -1347,7 +1347,7 @@ document.querySelector('.bar').addEventListener('click', (event) => {
     lighting.setNight(state.night);
     renderer.shadowMap.needsUpdate = true;
     skyFx.setNight(state.night);
-    if (sharedSky.ready) sharedSky.clock.setHours?.(state.night ? 0 : new Date().getHours()); // 夜賽鎖午夜，日賽回塔鐘 provisional
+    if (sharedSky.ready) { if (state.night) sharedSky.clock.setHours?.(0); else sharedSky.clock.sync(); } // 夜賽鎖午夜；切回日賽 sync() 恢復跟隨即時塔鐘（JST）
     terrainFx.setNight(state.night); // 場邊水晶冷光（縮小版，不進場中央）
     applyEnvIntensity(state.night ? .25 : 1); // 夜賽壓低天空環境光，避免金屬在夜裡過亮
     btn.textContent = state.night ? '切換日賽' : '切換夜賽';
@@ -1701,11 +1701,6 @@ async function loadSharedModels() {
   } catch (err) { console.warn('[floor-007] 密室 PBR 件載入失敗，保留程序化陳列', err); }
 }
 // 延後載入大模型，避免阻塞首幀；eco 模式跳過（效能優先）。
-// 飛龍外殼選配：flag 預設關，?wyvern=1 才啟用；floors_usable 020-100 例外請維護者確認（見 PR 文案）。
-if (new URLSearchParams(location.search).get('wyvern') === '1') {
-  attachWyvernShell({ enabled: true, eco: ecoMode, parent: boss.group, proceduralMeshes: boss.proceduralMeshes() })
-    .then(r => { if (r.status === 'attached') setStatus('🐉 飛龍外殼已載入（選配，未實機朝向）'); });
-}
 if (!ecoMode) {
   if ('requestIdleCallback' in window) requestIdleCallback(() => loadSharedModels(), { timeout: 4000 });
   else setTimeout(loadSharedModels, 1200);
@@ -1800,7 +1795,7 @@ function animate() {
   seaFx.update(t);
   harbourBoats.update(t, dt, windNow);
   friendlyAnimals.update(t, explore.on ? explore.pos : camera.position);
-  if (sharedSky.ready) { try { sharedSky.sky.update(sharedSky.clock.tick(dt), dt); } catch (err) { sharedSky.ready = false; console.warn('[floor-007] 共用天空更新失敗，降級漸層天空', err); } }
+  if (sharedSky.ready) { try { sharedSky.sky.update(sharedSky.clock.tick(dt), dt); } catch (err) { sharedSky.ready = false; skyFx.sky.visible = true; console.warn('[floor-007] 共用天空更新失敗，降級漸層天空', err); } }
   else skyFx.update(dt);
   monsters.update(t, state, anomaly);
   grounding.update(t, windNow);
