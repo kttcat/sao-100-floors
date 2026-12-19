@@ -4,7 +4,7 @@
 //    植被 0x6f9a5e・0x4d8b57／陶土 0xb75d43，不引入新色相。
 // 2. 霧：現行 Fog(150→420) 會把 r>300 全部吃掉（terrain 既有遠山環
 //    r285–450 因此幾乎不可見）。本層 fog:false，改以材質色階手動霾化：
-//    田野 22%→裙邊 24%→近山脊 30%→遠山脊 45% 漸進，並由 applySkyTime 同步霧色，
+//    田野 22%→裙邊 24%→近山脊 16%→遠山脊 26%（山脊霾化下修保對比） 漸進，並由 applySkyTime 同步霧色，
 //    黃金時刻/夜晚自動跟色，不另做一套色階。
 // 3. 尺度衰減：r113 可玩 → r120–200 既有 backdrop 村鎮（細節級）→
 //    r190–290 田野/森林（色塊級）→ r260–320 近山脊 → r380–460 遠山脊
@@ -148,15 +148,15 @@ export function buildDistant(THREE, scene, { eco = false, blockout = null } = {}
   merged([[groundSkirt(), null, M(0, 0, 0)]], 0.24);
 
   // 遠山脊 r≈405（剪影級，南面海灣開口）
-  merged([[ridge({ rCrest: 408, hBase: 16, hAmp: 64, seedPhase: 1.7,
-    footHex: 0x55707f, crestHex: 0x7e9cae }), null, M(0, 0, 0)]], 0.45);
+  merged([[ridge({ rCrest: 408, hBase: 26, hAmp: 98, seedPhase: 1.7,
+    footHex: 0x3d5a6b, crestHex: 0x5f8296 }), null, M(0, 0, 0)]], 0.26);
 
   // 近山脊 r≈292（橄欖綠，POI 方位脊線漸降留視線缺口）
   const CITY2 = poi('第二城預留區', 255, -205); // 東北沿岸，僅規劃預留
   const gaps = [poi('迷宮塔', -150, -30), poi('哈林樹宮', -60, -150),
     poi('萊克西奧', 128, -118), VOLPUTA, CITY2].map(([x, z]) => Math.atan2(z, x));
-  merged([[ridge({ rCrest: 295, hBase: 9, hAmp: 38, seedPhase: 4.2,
-    footHex: 0x3f6248, crestHex: 0x6d8f6d, gapsAt: gaps, gapFloor: 0.25 }), null, M(0, 0, 0)]], 0.30);
+  merged([[ridge({ rCrest: 295, hBase: 15, hAmp: 60, seedPhase: 4.2,
+    footHex: 0x2f5238, crestHex: 0x4f7a52, gapsAt: gaps, gapFloor: 0.25 }), null, M(0, 0, 0)]], 0.16);
 
   // ---- 中景田野 r190–285（色塊級，現行植被/沙色系）----
   const fields = [];
