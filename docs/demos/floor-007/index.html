@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23efa633' d='M12 1 21 12 12 23 3 12Z'/%3E%3Cpath fill='%23213648' d='M12 6 16 12 12 18 8 12Z'/%3E%3C/svg%3E" />
 <title>Floor 007 — 常夏賭場與怪物鬥技場 3D Demo（機制原型）</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#87c7d9;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif}
@@ -746,7 +747,7 @@ async function initSharedSky() {
     sharedSky.ready = true;
     if (sharedSky.snow) applySnowFilter(true); // 載入前已開雪花：接管後套用
     skyFx.sky.visible = false; // 共用天空接管：隱藏漸層天空球，免遮蓋星空／月相（維護者 PR #337 指出）
-    if (state.night) sharedSky.clock.setHours?.(0); // 夜賽鎖定覆寫 provisional
+    applySkyTime(state.skyTime || 'live', { quiet: true }); // 初始同步：天空跟塔鐘、本層光照原寫死正午，未同步會夜空配白天光；已選時段（夜賽等）重套該時段鎖定塔鐘
   } catch (err) { sharedSky.failed = true; skyFx.sky.visible = true; console.warn('[floor-007] 共用天空載入失敗，降級漸層天空', err); }
 }
 // timeout 必填：每幀算圖時瀏覽器可能一直沒有閒置時間，無 timeout 的 idle 回呼永遠不跑（共用天空作者實測回報）。
@@ -2314,7 +2315,7 @@ if (!ecoMode) idleEnhance(() => {
 // 優先複用共用 glb（相對路徑零複製）；載入前／失敗時程序化人形替身站場，呼吸待機、靠近轉頭、E 對話。
 const NPCS = [
   { id: 'heran', name: '賽事總管・赫朗', file: 'npc_blacksmith.glb', role: 'npc_blacksmith', h: 1.78,
-    x: -7.6, z: -38.5, // 大石階西側地面（避開階梯） yaw: Math.PI, coat: 0x5b4632, accent: 0xd9a441, line: 0,
+    x: -7.6, z: -38.5, yaw: Math.PI, coat: 0x5b4632, accent: 0xd9a441, line: 0, // 大石階西側地面（避開階梯）
     lines: ['🎩 赫朗：賽事可信，旅店才有客。賠率牌先看機關，再看注碼。',
             '🎩 赫朗：抽成進勝方金庫，街上布幔換色你就知道誰當家。',
             '🎩 赫朗：停賽一天，全城空一天。弊端要查，順序不能反。',
@@ -2344,9 +2345,9 @@ const NPCS = [
 ];
 function buildNpcFallback(n) {
   const g = new THREE.Group();
-  const coat = new THREE.MeshStandardMaterial({ color: n.coat, roughness: .85 });
+  const coat = new THREE.MeshStandardMaterial({ color: n.coat ?? 0x5b4632, roughness: .85 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xe8b48f, roughness: .7 });
-  const accent = new THREE.MeshStandardMaterial({ color: n.accent, roughness: .5 });
+  const accent = new THREE.MeshStandardMaterial({ color: n.accent ?? 0xd9a441, roughness: .5 });
   const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
   add(new THREE.CylinderGeometry(.21, .3, .92, 10), coat, 0, .98, 0);          // 軀幹長衣
   add(new THREE.SphereGeometry(.17, 14, 12), skin, 0, 1.62, 0);                // 頭
