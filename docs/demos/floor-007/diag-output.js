@@ -56,7 +56,10 @@ export function collectDiag({
     generatedAt: now.toISOString(),
     coldStartSec: coldStartSec({ t0, timeline }),
     coldStartHistory: history,
-    funnel: { spawn: timeline.interactive != null },
+    // spawn 為 epoch 毫秒（與其他線 schema 一致）：由 timeOrigin + t0 + interactive
+    // 回推出生時刻，不用複製當下的 Date.now()，否則每次複製時間戳都變。
+    funnel: { spawn: timeline.interactive == null ? null
+      : Math.round((globalThis.performance?.timeOrigin ?? Date.now()) + t0 + timeline.interactive) },
     fpsAvg: round1(fpsAvg),
     drawCalls: perf.calls ?? null,
     triangles: perf.triangles ?? null,
