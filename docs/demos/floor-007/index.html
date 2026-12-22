@@ -240,6 +240,12 @@
   #perfHud{display:none;position:fixed;left:16px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:13;color:#eafff2;background:rgba(11,41,71,.82);border:1px solid rgba(155,225,93,.65);border-radius:10px;padding:9px 12px;font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;pointer-events:none;white-space:pre}
   body.perf #perfHud{display:block}
   body.clean #perfHud{display:none!important}
+  /* 診斷輸出：面板本身 pointer-events:none，複製鈕要能按（觸控目標 ≥44px） */
+  #perfHudText{white-space:pre}
+  #diagCopy{pointer-events:auto;display:block;margin-top:8px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid rgba(155,225,93,.8);background:rgba(155,225,93,.16);color:#eafff2;font:inherit;cursor:pointer}
+  #diagFeedback{display:block;margin-top:4px;min-height:1.65em}
+  #diagFallback{pointer-events:auto;display:block;width:100%;margin-top:6px;min-height:120px;background:rgba(0,0,0,.35);color:#eafff2;border:1px solid rgba(155,225,93,.5);border-radius:8px;font:11px/1.5 ui-monospace,Menlo,monospace}
+  #diagFallback[hidden]{display:none}
   #capPerf.active{background:#fff8e6;color:#143b5c}
   @media(max-width:640px){#perfHud{left:10px;bottom:calc(150px + env(safe-area-inset-bottom));font-size:11px}}
   /* ROG 實測修：膠囊按鈕不收縮（賠率鈕被擠成圓形），超出橫滑 */
@@ -502,7 +508,8 @@
 <div id="saoHud" aria-label="SAO HUD"><span class="name">kttcat</span><span class="lv">Lv.15 ・ Floor 007</span><div class="hpbar"><div class="hpfill" id="hpFill"></div></div><div class="meta">HP <span id="hpText">842</span>/1000 ・ <span id="hudCol">500</span> Col</div></div>
 <div id="lightingBadge">光影 …</div>
 <div id="debugBadge" role="status"></div>
-<div id="perfHud" role="status" aria-label="效能檢查面板">效能檢查（P 關閉）\n量測中…</div>
+<div id="perfHud" role="status" aria-label="效能檢查面板"><span id="perfHudText">效能檢查（P 關閉）
+量測中…</span><button type="button" id="diagCopy">📋 複製診斷</button><span id="diagFeedback" aria-live="polite"></span><textarea id="diagFallback" hidden readonly aria-label="診斷資料（手動複製）"></textarea></div>
 <button id="cleanExit">✨ 離開淨景</button>
 <div id="interactPrompt" role="status"></div>
 <div id="guideArrow" role="status"><span class="ga-arrow">➤</span><span class="ga-label"></span></div>
@@ -550,6 +557,7 @@ import { TOWER_TOP, toTowerLocal, clampToDeck, towerBehindPillar, createTowerAre
 import { buildFriendlyAnimals } from './friendly-animals.js';
 import { buildDistant } from './distant.js';
 import { createBootMarks, createBootQueue } from './boot-marks.js';
+import { installDiagOutput } from './diag-output.js';
 import { buildSecondCity, buildPortal, buildFerryBoat, secondCityHeightAt, inSecondCityWalkable, CITY2_COLLIDERS, CITY2_LOOKOUT, CITY2_PORTAL, MAIN_PORTAL, MAIN_PORT, CITY2_PORT, LECTIO_INN, LECTIO_MARKET, LECTIO_LABOUR } from './second-city.js'; // 外圈遠景融合層（與地圖同源 blockout）
 import { buildBudHares } from './bud-hare.js'; // 芽角兔（生物庫試接包，懶載入）
 import { buildTerrain, ALLEYS, OUTER_HOUSES } from './terrain.js';
@@ -3130,6 +3138,18 @@ try {
       .observe({ type: 'longtask', buffered: true });
   }
 } catch { /* longtask 不可用：frameStats 長幀記錄仍在 */ }
+// 診斷輸出：perfHud 內「📋 複製診斷」，把既有量測整理成 JSON（本地、無上傳）。
+// controllable＝bootMarks interactive（首幀可操作），不含主選單／LINK START 登入等待。
+const perfHudTextEl = document.querySelector('#perfHudText');
+installDiagOutput({
+  button: document.querySelector('#diagCopy'),
+  feedback: document.querySelector('#diagFeedback'),
+  fallback: document.querySelector('#diagFallback'),
+  getPerf: () => window.__F007_PERF__,
+  getFps: () => frameStats.snapshot().fps,
+  getTimeline: () => bootMarks.timeline(),
+  t0: bootMarks.t0,
+});
 let perfHudAt = 0;
 let perfSnap = { fps: null, p95Ms: null, worstMs: null, longCount: 0, longMaxMs: null, longTotalMs: 0 };
 let perfFrameNo = 0;
@@ -3139,7 +3159,7 @@ function renderPerfHud(now) {
   const st = frameStats.snapshot();
   const p = window.__F007_PERF__ || {};
   const fmt = (v, d = 1) => (v == null || !Number.isFinite(v) ? '—' : v.toFixed(d));
-  perfHudEl.textContent =
+  perfHudTextEl.textContent =
     `效能檢查（P 關閉） tier=${p.tier ?? perfTier.tier} L${p.level ?? fpsDowngrader.level}\n` +
     `FPS ${fmt(st.fps, 0)}  幀 median ${fmt(st.medianMs)}ms  p95 ${fmt(st.p95Ms)}ms  最差 ${fmt(st.worstMs, 0)}ms（近 ${st.frames} 幀）\n` +
     `長幀>250ms ${st.longCount ?? 0} 次 最長 ${fmt(st.longMaxMs, 0)}ms  longtask ${longtaskStats.supported ? `${longtaskStats.count} 次 最長 ${fmt(longtaskStats.maxMs, 0)}ms` : '不支援'}\n` +
