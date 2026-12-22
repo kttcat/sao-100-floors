@@ -484,7 +484,7 @@
     }, true);
     apply();
     document.addEventListener('DOMContentLoaded', apply);
-    if (params.has('proof') || params.get('menu') === 'off') { started = true; menu.remove(); resolveReady(lang); }
+    if (params.has('proof') || params.get('menu') === 'off' || params.get('login') === 'off') { started = true; menu.remove(); resolveReady(lang); } // ?login=off：宿主已登入時略過選單＋LINK START（#630）
     else { const first = menu.querySelector(`[data-lang="${lang}"]`); if (first) first.focus(); }
   })();
 </script>
@@ -554,7 +554,8 @@ import { buildSecondCity, buildPortal, buildFerryBoat, secondCityHeightAt, inSec
 import { buildBudHares } from './bud-hare.js'; // 芽角兔（生物庫試接包，懶載入）
 import { buildTerrain, ALLEYS, OUTER_HOUSES } from './terrain.js';
 import { createLifeSkills } from './life-skills.js';
-import { createCasino } from './casino.js';import { createCasinoHall } from './js/world/casino-hall.js';import { HALL_CONFIG } from './js/config.js';let casinoHall = null; // 建立於 casinoSys 之後; 碰撞/互動函式先宣告避免 TDZ
+import { createCasino } from './casino.js';
+import { createPendingBetStore, pendingBetRestoreAction, loginSkipped, allowedEmbedOrigins, createRenderThrottle, handleEmbedMessage, ARENA_BET_AMOUNT } from './embed-bridge.js';import { createCasinoHall } from './js/world/casino-hall.js';import { HALL_CONFIG } from './js/config.js';let casinoHall = null; // 建立於 casinoSys 之後; 碰撞/互動函式先宣告避免 TDZ
 let hallInside = false; const HALL = { cx: HALL_CONFIG.center[0], cy: HALL_CONFIG.center[1], cz: HALL_CONFIG.center[2], doorZ: HALL_CONFIG.door[2], spawnZ: HALL_CONFIG.center[2] + HALL_CONFIG.spawnLocalZ }; // 出生點 local z=7.5：輪盤 collider z 1.7-5.1（pad 後 5.45），舊 z=5 落在碰撞內，分軸移動每步目的地仍 blocked 故固定無法行走; // 大廳地下 cell（y=-80）：原位置落在北脊地形內，地形穿透整間大廳；座標單一來源 HALL_CONFIG
 import { initSharedProps } from './shared-props.js';
 import { resolveSpatialHit, autoFaceYaw, dodgeVector, attackMoveFactor, dragonPush, clearInput, attachWeaponToRightHand, createInputBuffer, parryGrade, hitFeedback } from './combat-feel.js';
@@ -1563,6 +1564,11 @@ renderer.domElement.addEventListener('pointerdown', () => { flight = null; });
 const state = { platformUp: false, mist: false, wet: false, gatesOpen: false, night: false, rain: false, sand: false };
 let platformTarget = .3;
 let chips = 500, bet = null, anomaly = false;
+// #630 未結算注持久化：鬥技場注碼扣款時同步寫 pendingBet，結算清除；
+// 重載／換層回來還原注單可結算，不再扣了籌碼注消失。placing 殘留（扣款
+// 同步窗內離頁）退注，不結算。宿主可 postMessage 查詢（見 embed-bridge.js）。
+const pendingBetStore = createPendingBetStore((() => { try { return localStorage; } catch { return null; } })());
+const embedThrottle = createRenderThrottle();
 let casinoSys = null; // createCasino 後賦值；restore 對帳期間為 null，onChips 不回寫存檔
 // 確定收入任務旗標（對應 casino DETERMINISTIC）：只有現有玩法真的完成的才解鎖。
 // tutorial=教學局預設可領（實機回報全鎖後改：入門收入不設隱藏前置）、chamber=密室查扣籌碼箱、life=生活技能烹調完成（耐熱 buff）。三項共 700 真可領。
@@ -1686,7 +1692,8 @@ casinoSys = createCasino({
   getChips: () => chips,
   grantGear: (id) => { if (id === 'cloak') gearHeatTier = Math.max(gearHeatTier, 1.0); else if (id === 'cloak_tribra') gearHeatTier = Math.max(gearHeatTier, 0.85); },
   // 賭桌支出（下注／買情報／兌換，delta<0 且非 restore 對帳）=潮汐教學局參與旗標。
-  onChips: (delta) => { onChips(delta); if (delta < 0 && casinoSys) unlockDeterministic('tutorial'); },
+  onChips: (delta) => { onChips(delta); if (delta < 0 && casinoSys) unlockDeterministic('tutorial');
+},
   onStatus: setStatus,
   onBroker: () => lifeSkills.openNpcDialogue(),
   canClaim: canClaimDeterministic, // 無任務旗標的確定收入誠實 locked（見 questFlags 註解）
@@ -1694,6 +1701,17 @@ casinoSys = createCasino({
 // 教學局 100 預設解鎖：確定收入 700（教學100＋密室300＋生活300）真可領，
 // 起始 500＋700=1200 湊向抗火套裝 2300，其餘靠賭桌判斷補足。
 unlockDeterministic('tutorial');
+{ const act = pendingBetRestoreAction(pendingBetStore.read());
+  if (act.action === 'restore') { bet = act.side; setStatus(`🎲 未結算注已還原：押${act.side === 'crab' ? '巨蟹' : '鬣犬'} ${act.amount} VC，按開賽結算。`); }
+  else if (act.action === 'refund') { pendingBetStore.clear(); onChips(act.amount); setStatus(`🎲 上次下注未完成，退回 ${act.amount} VC。`); } }
+window.__F007_PENDING_BET__ = () => pendingBetStore.read();
+window.__F007_EMBED__ = { get throttleFps() { return embedThrottle.fps; } }; // 宿主降繪狀態量測口
+window.addEventListener('message', (e) => {
+  const reply = handleEmbedMessage(e.data, e.origin,
+    allowedEmbedOrigins(new URLSearchParams(location.search), location.origin),
+    embedThrottle, () => pendingBetStore.read());
+  if (reply && e.source) { try { e.source.postMessage(reply, { targetOrigin: e.origin }); } catch {} }
+});
 const idleSlice = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 120 }) : setTimeout(r, 0)));
 function ensureHall() {
   if (!hallReady) {
@@ -2143,8 +2161,8 @@ function beep(freq, dur = .18) {
   soundscape.unlock();
   soundscape.tone({ freq, dur, vol: .1 });
 }
-document.querySelector('#betCrab').onclick = () => { if (chips >= 100 && !bet) { onChips(-100); bet = 'crab'; chipRain.burst(.7); renderOdds(); const o = calcOdds(); setStatus(`已押巨蟹 100 VC，勝率約 ${o.crabWinPct}%，命中派彩 ${Math.round(100 * o.crab)} VC`); } };
-document.querySelector('#betHound').onclick = () => { if (chips >= 100 && !bet) { onChips(-100); bet = 'hound'; chipRain.burst(.7); renderOdds(); const o = calcOdds(); setStatus(`已押鬣犬 100 VC，勝率約 ${o.houndWinPct}%，命中派彩 ${Math.round(100 * o.hound)} VC`); } };
+document.querySelector('#betCrab').onclick = () => { if (chips >= 100 && !bet) { const rec = pendingBetStore.begin('crab', ARENA_BET_AMOUNT); onChips(-100); pendingBetStore.confirm(rec); bet = 'crab'; chipRain.burst(.7); renderOdds(); const o = calcOdds(); setStatus(`已押巨蟹 100 VC，勝率約 ${o.crabWinPct}%，命中派彩 ${Math.round(100 * o.crab)} VC`); } };
+document.querySelector('#betHound').onclick = () => { if (chips >= 100 && !bet) { const rec = pendingBetStore.begin('hound', ARENA_BET_AMOUNT); onChips(-100); pendingBetStore.confirm(rec); bet = 'hound'; chipRain.burst(.7); renderOdds(); const o = calcOdds(); setStatus(`已押鬣犬 100 VC，勝率約 ${o.houndWinPct}%，命中派彩 ${Math.round(100 * o.hound)} VC`); } };
 const anomalyBtn = document.querySelector('#anomaly');
 anomalyBtn.onclick = () => {
   anomaly = !anomaly;
@@ -2166,7 +2184,7 @@ document.querySelector('#settle').onclick = () => {
     onChips(pay);
     setStatus(`結算：${winner === 'crab' ? '巨蟹' : '鬣犬'}勝，派彩 ${pay} VC。${why}`);
   } else setStatus(`結算：${winner === 'crab' ? '巨蟹' : '鬣犬'}勝${bet ? '，注碼沒收' : ''}。${why}`);
-  bet = null; anomaly = false; anomalyBtn.classList.remove('active'); matchRound++;
+  bet = null; pendingBetStore.clear(); anomaly = false; anomalyBtn.classList.remove('active'); matchRound++;
   document.querySelector('#oddsNote').textContent = '讀機關狀態，再下注；彩池抽成 10%。';
   renderOdds(); checkBankruptcy();
 };
@@ -2923,7 +2941,8 @@ if (!ecoMode) {
 async function bootShared() {
   const lang = await (window.__F007_MENU__?.ready ?? Promise.resolve('zh'));
   const en = lang === 'en';
-  try {
+  if (loginSkipped(new URLSearchParams(location.search))) { setStatus(en ? 'Login skipped (host session)' : '已略過登入（宿主工作階段）'); }
+  else try {
     const { launchLinkStartLogin } = await import(SHARED.linkStartLogin);
     launchLinkStartLogin({ floorNumber: 7, floorTitle: en ? 'Eternal-Summer Casino & Monster Colosseum' : '常夏賭場與怪物鬥技場', allowCustomId: true, onComplete: ({ playerId }) => setStatus(en ? `LINK START complete: ${playerId}` : `LINK START 完成：${playerId}`) });
   } catch (err) { console.warn('[floor-007] LINK START 未載入', err); setStatus(en ? 'Local draft mode: shared LINK START not loaded' : '本地草稿模式：共用 LINK START 未載入'); }
@@ -3185,6 +3204,7 @@ function updateGuideArrow() {
 function animate() {
   requestAnimationFrame(animate);
   const frameNow = performance.now();
+  if (embedThrottle.shouldSkip(frameNow)) return; // 宿主選單開啟時降繪（#630 postMessage）
   if (lastFrameAt) {
     const frameMs = frameNow - lastFrameAt; frameStats.feed(frameMs); // 長幀在此留痕（longCount），不進 p95
     if (frameMs > 250) perfSnap = frameStats.snapshot(); // 長幀即時刷新快照，量測讀 __F007_PERF__ 不等 30 幀週期
