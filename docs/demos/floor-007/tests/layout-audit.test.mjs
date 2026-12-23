@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createTerrainField, seededRng, OUTER_HOUSES, RING_STALLS, ALLEYS } from '../terrain.js';
 import { HOUSE_LAYOUT, PALM_LAYOUT, FRONT_STAIR, buildAudience } from '../scenery.js';
 import { createCasino } from '../casino.js';
-import { CITY2_BUILDINGS, CITY2_ROAD, CITY2_ROAD_CONTROL, CITY2_ROAD_BENDS, city2RoadInfo, inSecondCityWalkable, secondCityHeightAt, MAIN_PORTAL, CITY2_PORTAL, MAIN_PORT, CITY2_PORT, CITY2_STAIRS, CITY2_RAMPS, CITY2_SEED, city2StairInfo, city2RampInfo, city2LayoutData } from '../second-city.js';
+import { CITY2_BUILDINGS, CITY2_ROAD, CITY2_ROAD_CONTROL, CITY2_ROAD_BENDS, city2RoadInfo, inSecondCityWalkable, secondCityHeightAt, MAIN_PORTAL, CITY2_PORTAL, MAIN_PORT, CITY2_PORT, CITY2_STAIRS, CITY2_RAMPS, CITY2_SEED, city2StairInfo, city2RampInfo, city2LayoutData, lectioSheetMask } from '../second-city.js';
 import { TRIBULA, TRIBULA_PATH, TRIBULA_PATH_CONTROL, TRIBULA_HOUSES, TRIBULA_CHURCH, TRIBULA_RUIN, TRIBULA_GATE, TRIBULA_RUMOURS, tribulaPathInfo, tribulaLaneInfo, tribulaHeightAt, inTribulaWalkable } from '../tribula.js';
 import { WAYSTATION, WAYSTATION_BRANCH, WAYSTATION_BRANCH_CONTROL, WAYSTATION_MAIN, WAYSTATION_WELL, WAYSTATION_SHED, WAYSTATION_SIGN, WAYSTATION_VIEWPOINT, BONE_PLAIN, DISCOVERY_POINTS, createDiscoveryRecord, waystationBranchInfo, waystationHeightAt, inWaystationWalkable } from '../waystation.js';
 
@@ -365,6 +365,24 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
       && q.from.join() === CITY2_RAMPS[i].from.join() && q.to.join() === CITY2_RAMPS[i].to.join()));
   check('layout data decoupled', city2LayoutData().seed === CITY2_SEED
     && city2LayoutData().buildings.length === 40);
+  // 地形破裂修復：坡道邊不再硬切崖、房屋中心接地、Lectio sheet 不穿主地形區
+  let rampEdgeMax = 0, rampEdgeBad = 0, rampEdgeN = 0;
+  for (const r of CITY2_RAMPS) for (let tt = .05; tt < 1; tt += .05) {
+    const x = r.from[0] + (r.to[0] - r.from[0]) * tt, z = r.from[1] + (r.to[1] - r.from[1]) * tt;
+    const dx = r.to[0] - r.from[0], dz = r.to[1] - r.from[1], len = Math.hypot(dx, dz);
+    for (const sd of [-1, 1]) {
+      const a = secondCityHeightAt(x - dz / len * sd * (r.width / 2 - .05), z + dx / len * sd * (r.width / 2 - .05));
+      const b = secondCityHeightAt(x - dz / len * sd * (r.width / 2 + .6), z + dx / len * sd * (r.width / 2 + .6));
+      rampEdgeMax = Math.max(rampEdgeMax, Math.abs(a - b)); rampEdgeN++; if (Math.abs(a - b) > 0.6) rampEdgeBad++;
+    }
+  }
+  check('ramp edges blend into terrain (no trench cliff)', rampEdgeBad <= 20 && rampEdgeMax < 2,
+    `bad=${rampEdgeBad}/${rampEdgeN} max=${rampEdgeMax.toFixed(2)}m (house-pad adjacency walled)`);
+  const houseDiff = CITY2_BUILDINGS.map((b) => Math.abs(secondCityHeightAt(b.x, b.z) - b.y));
+  check('lectio houses grounded (pad wins road/harbour)', Math.max(...houseDiff) < 1.6,
+    `worst=${Math.max(...houseDiff).toFixed(2)}m`);
+  check('lectio sheet sinks under main terrain between cities/behind waystation',
+    lectioSheetMask(128, -135) === 0 && lectioSheetMask(140, -90) === 0 && lectioSheetMask(255, -205) === 1);
 }
 // 17) 經濟：hidden 商品擋、playTide 單注上限 100、可達籌碼計算、勞務日上限
 {
