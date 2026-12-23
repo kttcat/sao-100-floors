@@ -317,23 +317,29 @@ export const CITY2_COLLIDERS = [...CITY2_BUILDINGS.map((b) => ({ x: b.x, z: b.z,
 // 階梯路線資料先行（與 Three 解耦）：只借資料先行機制，不複製任何 layout 座標/名稱/常數；
 // Lectio 座標（255,-205）與階梯建模皆為本層自有（原作道路為貼地色帶，階梯為自加）。
 export const CITY2_SEED = 'f007-city2-20261219';
-// 山城樓梯只留天階 1 條；其餘放射巷改坡道（平滑斜面，無台階）。
-export const CITY2_STAIRS = [
-  { id: 'sky-stair', name_zh: '天階', from: [254, -154, 11.5], to: [254, -212, 35.5], width: 3.2, stepH: 0.2 },
-];
-export const CITY2_RAMPS = ALLEY_X.flatMap((ax, ai) => {
+// 天階照原樣；城區內部只留 1 條階梯巷：傳送門（262,-148）東側 x=270 巷，
+// 距傳送門 8m、貼廣場東緣，段 2 台階面含與廣場同高 y=14 的接點；其餘兩巷改坡道。
+const alleySegments = (ax, ai) => {
   const segs = [];
   const top = ax === 296 ? 3 : 5; // 東巷只上到第三台面（港區側）
   for (let i = 0; i < top; i++) {
     const a = CITY2_TERRACES[i], b = CITY2_TERRACES[i + 1];
     segs.push({
-      id: `alley-${ax}-${i + 1}`, name_zh: `坡道巷${'一二三'[ai]}段${i + 1}`,
+      id: `alley-${ax}-${i + 1}`, name_zh: `巷${'一二三'[ai]}段${i + 1}`,
       from: [ax, +contourZ(ax, a.t).toFixed(2), a.y], to: [ax, +contourZ(ax, b.t).toFixed(2), b.y],
       width: 2.6,
     });
   }
   return segs;
-});
+};
+export const CITY2_STAIRS = [
+  { id: 'sky-stair', name_zh: '天階', from: [254, -154, 11.5], to: [254, -212, 35.5], width: 3.2, stepH: 0.2 },
+  // 連接段：傳送門廣場東緣（y=14）平接 x=270 階梯巷段 2 的同高點，同一條內部樓梯
+  { id: 'portal-stair-link', name_zh: '傳送門連接段', from: [268, -152, 14], to: [270, -161.13, 14], width: 2.6, stepH: 0.2 },
+  ...alleySegments(270, 1).map((s, i) => ({ ...s, name_zh: `傳送門階梯巷段${i + 1}`, stepH: 0.2 })),
+];
+export const CITY2_RAMPS = ALLEY_X.flatMap((ax, ai) => (ax === 270 ? []
+  : alleySegments(ax, ai).map((s) => ({ ...s, name_zh: `坡道${s.name_zh}` }))));
 export function city2LayoutData() {
   return { seed: CITY2_SEED, center: SECOND_CITY.center, road: CITY2_ROAD,
     buildings: CITY2_BUILDINGS.map((b) => [b.x, b.z, b.y, b.tier]),
@@ -812,7 +818,7 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
   });
 
   steps.push(() => {
-    // ── 階梯只留天階＋門口石台階 1 call；放射巷改坡道斜板 1 call ──
+    // ── 天階＋傳送門階梯巷＋門口石台階 1 call；其餘兩巷坡道斜板 1 call ──
     const stepItems = [];
     for (const r of CITY2_STAIRS) {
       const [ax, az, ay] = r.from, [bx, bz, by] = r.to;
