@@ -414,6 +414,19 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
     check('sky dome follows camera (no diagonal cut)',
       skySrc.includes('sky.position.copy(camera.position)'));
     check('drainage channel carved through terraces', scSrc.includes('channel * 1.1'));
+    // 矮牆擋階梯 P1：巷口/路口是硬開口，短間隙合併不得橋接封死階梯巷
+    check('sweep wall hard break at stair alley (no bridging)',
+      scSrc.includes('sm.break') && scSrc.includes('break: alleyGap || roadGap')
+      && scSrc.includes('nearAlley(x, wz, .6)'));
+    // 扶壁柱沿弧長等距 9m、橋台不穿牆成不規則肋條
+    check('buttresses arc-length equidistant 9m',
+      scSrc.includes('nextAt += 9') && scSrc.includes('buttresses.push')
+      && scSrc.includes('s: [.9, ry2 - hit.y + .4, 5.6]'));
+    // 白方塊/粉紅灌木 P2：門階與九重葛只在地面接近台面/緩坡時生成
+    check('door steps + bougainvillea grounded filter',
+      scSrc.includes('secondCityHeightAt(p[0], p[2]) < b.y - .6')
+      && scSrc.includes('secondCityHeightAt(p[0], p[2]) >= b.y - .8')
+      && scSrc.includes('city2RoadInfo(x, z).d < 8'));
   }
 }
 // 17) 經濟：hidden 商品擋、playTide 單注上限 100、可達籌碼計算、勞務日上限
