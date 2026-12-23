@@ -418,10 +418,17 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
     check('sweep wall hard break at stair alley (no bridging)',
       scSrc.includes('sm.break') && scSrc.includes('break: alleyGap || roadGap')
       && scSrc.includes('nearAlley(x, wz, .6)'));
-    // 扶壁柱沿弧長等距 9m、橋台不穿牆成不規則肋條
+    // 扶壁梯形肋沿弧長等距 9m、橋台不穿牆成不規則肋條
     check('buttresses arc-length equidistant 9m',
       scSrc.includes('nextAt += 9') && scSrc.includes('buttresses.push')
       && scSrc.includes('s: [.9, ry2 - hit.y + .4, 5.6]'));
+    // 方案 a 實心擋土牆：10° 收分、牆腳插地 -2m、路肩不懸板、填土托基
+    check('solid battered retaining wall (no viaduct pillars)',
+      scSrc.includes('const batter = (sm.top - sm.bot) * .18')
+      && scSrc.includes('solid-retaining-facing') && scSrc.includes('bot = Math.max(r.toe - 2, r.y - 7)')
+      && scSrc.includes('ribbon(CITY2_ROAD.map(([x, z, y]) => [x, y + .07, z]), 5.2, .5)')
+      && scSrc.includes('buttress-ribs')
+      && scSrc.includes('Math.max(0, road.d - 4.5) * 0.27'));
     // 白方塊/粉紅灌木 P2：門階與九重葛只在地面接近台面/緩坡時生成
     check('door steps + bougainvillea grounded filter',
       scSrc.includes('secondCityHeightAt(p[0], p[2]) < b.y - .6')

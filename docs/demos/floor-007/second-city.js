@@ -456,13 +456,14 @@ const _secondCityHeightCache = new Map(); export function secondCityHeightAt(x, 
   // 盤山路走廊：路基隆起連主城，路面壓平（邊坡陡收，不埋鄰屋）
   const road = city2RoadInfo(x, z);
   if (road.d < 42) {
-    // 盤山路沿西側山脊切出：路基是寬山脊而非窄堤。邊坡放緩（0.48→0.34/m）
-    // ＋軟最大值接山體（原硬 max 在交線切出折痕崖面，兩城之間路基如懸空堤）。
-    const ridge = road.y - 0.35 - Math.max(0, road.d - 4) * 0.34;
+    // 盤山路沿西側山脊切出：半挖半填路基——外側填土加寬放緩
+    // （0.34→0.27/m、平頂延至路心外 4.5m），山體自然托住路基與實心
+    // 擋土牆牆腳，不出現過高懸崖直牆；軟最大值接山體無折痕崖面。
+    const ridge = road.y - 0.35 - Math.max(0, road.d - 4.5) * 0.27;
     // 路脊影響 10–27m 漸退回山體：原 42m 硬截斷在路外形成整圈崖環（實測 x140→150 跳 24m）
     const ridgeH = 0.5 * (h + ridge + Math.sqrt((h - ridge) ** 2 + 4)) - 1;
     h = lerp(h, ridgeH, 1 - smoothstep(10, 27, road.d));
-    h = lerp(h, road.y, 1 - smoothstep(2.6, 10, road.d));
+    h = lerp(h, road.y, 1 - smoothstep(3.0, 12.5, road.d));
   }
   const ld = Math.hypot(x - CITY2_LOOKOUT.x, z - CITY2_LOOKOUT.z);
   if (ld < 16) h = lerp(h, CITY2_LOOKOUT.y, 1 - smoothstep(6, 16, ld));
@@ -749,9 +750,9 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
 
     // ── 路面/巷道 ribbon 合併一幾何（盤山路＋等高線巷＋港區步道）──
     const P = [], idx = [], SP = [], SI = [];
-    const ribbon = (pts, width) => {
+    const ribbon = (pts, width, shoulderExtra = 2.1) => {
       let prev = -1, sPrev = -1;
-      const sw = width + 2.1; // 土色路肩：路面→塵土→草地三段過渡
+      const sw = width + shoulderExtra; // 土色路肩：路面→塵土→草地三段過渡
       pts.forEach(([x, y, z], i) => {
         const [px, , pz] = pts[Math.max(0, i - 1)], [nx, , nz] = pts[Math.min(pts.length - 1, i + 1)];
         let dx = nx - px, dz = nz - pz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
@@ -765,7 +766,9 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
         sPrev = sBase;
       });
     };
-    ribbon(CITY2_ROAD.map(([x, z, y]) => [x, y + .07, z]), 5.2);
+    // 盤山路肩收窄至牆頂（半寬 2.85）：原路肩半寬 3.65 懸出牆面成薄板
+    // 高架橋面，石造路面大懸挑違反物理；路基改實心擋土牆＋填土托住。
+    ribbon(CITY2_ROAD.map(([x, z, y]) => [x, y + .07, z]), 5.2, .5);
     for (const lt of CITY2_LANE_TS) {
       const pts = [];
       for (let x = 202; x <= 330; x += 4) {
@@ -817,8 +820,13 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
         let prev = -1;
         run.forEach((sm, i) => {
           const base = P.length / 3;
+          // 實心石牆收分（batter 約 10°，上窄下寬）：牆腳沿外法線推出
+          // 高度×0.18，牆面斜托填土、不是垂直薄片；牆腳插進地形下 2m
+          // （bot 由取樣端以牆外地形高 -2 決定），無懸空。
+          const batter = (sm.top - sm.bot) * .18;
+          const bx = sm.x + sm.nx * batter, bz = sm.z + sm.nz * batter;
           // 牆面：頂/腳兩頂點；壓頂帶：內緣/外緣兩頂點（頂+0.14）
-          P.push(sm.x, sm.top, sm.z, sm.x, sm.bot, sm.z,
+          P.push(sm.x, sm.top, sm.z, bx, sm.bot, bz,
             sm.x - sm.nx * .55, sm.top + .14, sm.z - sm.nz * .55,
             sm.x + sm.nx * .3, sm.top + .14, sm.z + sm.nz * .3);
           const wc = wallTones[Math.floor(i / 5) % 3], cc = capTones[Math.floor(i / 4) % 3];
@@ -897,29 +905,55 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
       const gy = baseHeight(x, z), hh = Math.max(1, CITY2_PORTAL_Y - gy);
       walls.push({ p: [x, gy + hh / 2, z], ry: -a, s: [3.2, hh, 1], c: pick(stoneTints) });
     }
-    // 盤山路下坡側擋土牆＋路緣石：牆改連續掃掠帶（原逐 4m 盒子鋸齒＋
-    // 孤立矮牆），露出>1.4m 才砌、短段過濾、壓頂三段色（見 addSweep）。
-    for (const sd of [-1, 1]) {
-      const samples = [];
-      for (let i = 0; i < CITY2_ROAD.length - 1; i++) {
-        const [ax, az, ay] = CITY2_ROAD[i], [bx, bz, by] = CITY2_ROAD[i + 1];
-        let dx = bx - ax, dz = bz - az; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-        const n = Math.max(1, Math.round(l / 3));
-        for (let k = i === 0 ? 0 : 1; k <= n; k++) {
-          const t = k / n, x = lerp(ax, bx, t), z = lerp(az, bz, t), y = lerp(ay, by, t);
-          const nx = -dz * sd, nz = dx * sd;
-          const ex = x + nx * 3.0, ez = z + nz * 3.0;
-          const toe = secondCityHeightAt(x + nx * 4.4, z + nz * 4.4);
-          const hardGap = nearAlley(ex, ez, 0)
-            || CITY2_BUILDINGS.some((b) => Math.hypot(ex - b.x, ez - b.z) < Math.hypot(b.w, b.d) / 2 + 1);
-          samples.push({ x: ex, z: ez, top: y + .05, bot: toe - 1, nx, nz, break: hardGap,
-            on: y - secondCityHeightAt(x + nx * 3.6, z + nz * 3.6) > 1.4 && !hardGap });
+    // 盤山路下坡側實心石砌護坡（方案 a，半挖半填路基）：填土坡面整面
+    // 石砌面層（revetment）連續覆蓋路肩至牆腳，牆腳插進地形下 2m；
+    // 不是薄板路面＋細柱——路基是填土實體、石面托邊、扶壁肋貼面加厚。
+    // 面層剖面沿地形高取樣（路心外 3.0→7.6m 四排），壓頂三段色沿帶交替。
+    {
+      const P = [], C = [], I = [];
+      const tones = [0xa08a6c, 0x96805f, 0xa89474].map((h) => new THREE.Color(h));
+      const profile = [3.0, 4.4, 5.9, 7.6];
+      for (const sd of [-1, 1]) {
+        let prev = -1, seg = 0;
+        for (let i = 0; i < CITY2_ROAD.length - 1; i++) {
+          const [ax, az, ay] = CITY2_ROAD[i], [bx, bz, by] = CITY2_ROAD[i + 1];
+          let dx = bx - ax, dz = bz - az; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+          const n = Math.max(1, Math.round(l / 3));
+          for (let k = i === 0 ? 0 : 1; k <= n; k++) {
+            const t = k / n, x = lerp(ax, bx, t), z = lerp(az, bz, t), y = lerp(ay, by, t);
+            const nx = -dz * sd, nz = dx * sd;
+            const ex = x + nx * 5, ez = z + nz * 5;
+            const toe = secondCityHeightAt(x + nx * 7.6, z + nz * 7.6);
+            const hardGap = nearAlley(ex, ez, 0) || city2RoadInfo(ex, ez).d < 4.5
+              || CITY2_BUILDINGS.some((b) => Math.hypot(ex - b.x, ez - b.z) < Math.hypot(b.w, b.d) / 2 + 1);
+            if (hardGap || y - toe <= 1.6) { prev = -1; continue; }
+            const base = P.length / 3;
+            profile.forEach((off, pi) => {
+              const px = x + nx * off, pz = z + nz * off;
+              const py = pi === 0 ? y + .02 : Math.min(y - .1, secondCityHeightAt(px, pz)) + .14;
+              P.push(px, py, pz);
+              const c = tones[Math.floor(seg / 4) % 3], shade = 1 - pi * .07;
+              C.push(c.r * shade, c.g * shade, c.b * shade);
+            });
+            if (prev >= 0) for (let pi = 0; pi < 3; pi++)
+              I.push(prev + pi, prev + pi + 1, base + pi, prev + pi + 1, base + pi + 1, base + pi);
+            prev = base; seg++;
+          }
         }
       }
-      addSweep(samples);
+      if (I.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+        g.setIndex(I); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, paper(THREE, 0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
+        m.castShadow = m.receiveShadow = true; m.name = 'solid-retaining-facing'; group.add(m);
+      }
     }
-    // 扶壁柱：沿盤山路弧長每 9m 等距一根（不按段數/彎道密排），
-    // 只砌露出牆面（路面高出牆外地形 >2.2m）的下坡側，轉角外側不缺席。
+    // 扶壁梯形肋：緊貼實心牆面的加厚肋（不是懸空細柱），沿盤山路弧長
+    // 每 9m 等距一根，只砌露出牆面 >2.2m 的下坡側，轉角外側不缺席。
+    // 肋身下寬上窄（沿路 1.7→1.0m）、正面跟牆面同 10° 收分並凸出 0.55m、
+    // 背面埋進牆身/填土、腳插地形下 2m——傳力路徑連續、無懸挑。
     const buttresses = [];
     {
       let nextAt = 9, travelled = 0;
@@ -932,17 +966,50 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
           let dx = bx - ax, dz = bz - az; const l = segLen || 1; dx /= l; dz /= l;
           for (const sd of [-1, 1]) {
             const nx = -dz * sd, nz = dx * sd;
-            const ex = x + nx * 3.2, ez = z + nz * 3.2;
-            const toe = secondCityHeightAt(x + nx * 4.4, z + nz * 4.4);
-            if (y - secondCityHeightAt(x + nx * 3.6, z + nz * 3.6) <= 2.2) continue;
+            const ex = x + nx * 5, ez = z + nz * 5;
+            const toe = secondCityHeightAt(x + nx * 7.6, z + nz * 7.6);
+            if (y - toe <= 2.2) continue;
             if (nearAlley(ex, ez, 0)) continue;
             if (CITY2_BUILDINGS.some((b) => Math.hypot(ex - b.x, ez - b.z) < Math.hypot(b.w, b.d) / 2 + 1)) continue;
-            buttresses.push({ p: [ex, (y + toe - 1) / 2, ez], ry: Math.atan2(dx, dz),
-              s: [1.15, y - toe + 1.05, 1.25], c: 0xa89474 });
+            buttresses.push({ x, z, y, toe, dx, dz, nx, nz });
           }
           nextAt += 9;
         }
         travelled += segLen;
+      }
+      if (buttresses.length) {
+        const P = [], C = [], I = [];
+        const ribTone = new THREE.Color(0x9c8663);
+        for (const r of buttresses) {
+          const top = r.y + .05, bot = Math.max(r.toe - 2, r.y - 7), h = top - bot; // 肋高封頂 7m，腳埋填土坡不垂到下層路
+          // 8 角：沿路 ±半寬（頂 .5/腳 .85）× 法線（背 2.5 埋牆 / 正面凸出）
+          const corner = (along, off, yy) => [
+            r.x + r.dx * along + r.nx * off, yy, r.z + r.dz * along + r.nz * off];
+          const frontTop = 3.55, frontBot = 7.9, back = 2.9;
+          const v = [
+            corner(-.5, back, top), corner(.5, back, top),
+            corner(.5, frontTop, top), corner(-.5, frontTop, top),
+            corner(-.85, back, bot), corner(.85, back, bot),
+            corner(.85, frontBot, bot), corner(-.85, frontBot, bot),
+          ];
+          const base = P.length / 3;
+          v.forEach(([vx, vy, vz], vi) => {
+            P.push(vx, vy, vz);
+            const shade = vi < 4 ? 1 : .8; // 腳部接地壓暗
+            C.push(ribTone.r * shade, ribTone.g * shade, ribTone.b * shade);
+          });
+          const quad = (a, b, c, d) => I.push(base + a, base + b, base + c, base + a, base + c, base + d);
+          quad(3, 2, 6, 7); // 正面（收分斜面）
+          quad(1, 0, 4, 5); // 背面（埋牆）
+          quad(0, 3, 7, 4); quad(2, 1, 5, 6); // 兩側
+          quad(0, 1, 2, 3); // 頂
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+        g.setIndex(I); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, paper(THREE, 0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
+        m.castShadow = m.receiveShadow = true; m.name = 'buttress-ribs'; group.add(m);
       }
     }
     const edgeStones = [];
@@ -959,7 +1026,7 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
       }
     }
     buildSweeps();
-    im(new THREE.BoxGeometry(1, 1, 1), paper(THREE, 0xffffff), [...walls, ...caps, ...edgeStones, ...buttresses]);
+    im(new THREE.BoxGeometry(1, 1, 1), paper(THREE, 0xffffff), [...walls, ...caps, ...edgeStones]);
     im(new THREE.DodecahedronGeometry(1, 0), paper(THREE, 0xffffff), footStones);
     im(new THREE.IcosahedronGeometry(.85, 1), paper(THREE, 0xffffff), footShrubs);
     im(new THREE.ConeGeometry(.42, .85, 5), paper(THREE, 0xffffff), lipTufts, { shadow: false });
