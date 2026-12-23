@@ -317,8 +317,9 @@ export const CITY2_COLLIDERS = [...CITY2_BUILDINGS.map((b) => ({ x: b.x, z: b.z,
 // 階梯路線資料先行（與 Three 解耦）：只借資料先行機制，不複製任何 layout 座標/名稱/常數；
 // Lectio 座標（255,-205）與階梯建模皆為本層自有（原作道路為貼地色帶，階梯為自加）。
 export const CITY2_SEED = 'f007-city2-20261219';
-// 天階照原樣；城區內部只留 1 條階梯巷：傳送門（262,-148）東側 x=270 巷，
-// 距傳送門 8m、貼廣場東緣，段 2 台階面含與廣場同高 y=14 的接點；其餘兩巷改坡道。
+// 城區內部只留 1 條階梯巷：傳送門（262,-148）東側 x=270 巷，距傳送門 8m、
+// 貼廣場東緣，段 2 台階面含與廣場同高 y=14 的接點；其餘兩巷＋原天階（x=254，
+// 房屋左側長梯）全改坡道——uyu 2026-12-23 指截圖左邊多一條，即原天階。
 const alleySegments = (ax, ai) => {
   const segs = [];
   const top = ax === 296 ? 3 : 5; // 東巷只上到第三台面（港區側）
@@ -333,13 +334,15 @@ const alleySegments = (ax, ai) => {
   return segs;
 };
 export const CITY2_STAIRS = [
-  { id: 'sky-stair', name_zh: '天階', from: [254, -154, 11.5], to: [254, -212, 35.5], width: 3.2, stepH: 0.2 },
   // 連接段：傳送門廣場東緣（y=14）平接 x=270 階梯巷段 2 的同高點，同一條內部樓梯
   { id: 'portal-stair-link', name_zh: '傳送門連接段', from: [268, -152, 14], to: [270, -161.13, 14], width: 2.6, stepH: 0.2 },
   ...alleySegments(270, 1).map((s, i) => ({ ...s, name_zh: `傳送門階梯巷段${i + 1}`, stepH: 0.2 })),
 ];
-export const CITY2_RAMPS = ALLEY_X.flatMap((ax, ai) => (ax === 270 ? []
-  : alleySegments(ax, ai).map((s) => ({ ...s, name_zh: `坡道${s.name_zh}` }))));
+export const CITY2_RAMPS = [
+  { id: 'sky-ramp', name_zh: '天階坡道', from: [254, -154, 11.5], to: [254, -212, 35.5], width: 3.2 },
+  ...ALLEY_X.flatMap((ax, ai) => (ax === 270 ? []
+    : alleySegments(ax, ai).map((s) => ({ ...s, name_zh: `坡道${s.name_zh}` })))),
+];
 export function city2LayoutData() {
   return { seed: CITY2_SEED, center: SECOND_CITY.center, road: CITY2_ROAD,
     buildings: CITY2_BUILDINGS.map((b) => [b.x, b.z, b.y, b.tier]),
@@ -818,7 +821,7 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
   });
 
   steps.push(() => {
-    // ── 天階＋傳送門階梯巷＋門口石台階 1 call；其餘兩巷坡道斜板 1 call ──
+    // ── 傳送門階梯巷＋門口石台階 1 call；其餘巷＋原天階坡道斜板 1 call ──
     const stepItems = [];
     for (const r of CITY2_STAIRS) {
       const [ax, az, ay] = r.from, [bx, bz, by] = r.to;
@@ -850,13 +853,7 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
         s: [r.width, .34, Math.hypot(len, rise) + .2], c: 0xd8cdb4 };
     });
     im(new THREE.BoxGeometry(1, 1, 1), paper(THREE, 0xffffff), rampItems);
-    // 天階兩側矮牆
-    const cheeks = [];
-    for (let z = -156; z >= -210; z -= 4.2) {
-      const y = city2StairInfo(254, z)?.y ?? 11.5;
-      for (const s of [-1, 1]) cheeks.push({ p: [254 + s * 2.05, y + .45, z], s: [.5, 1.15, 4.4], c: 0xb3a284 });
-    }
-    const boxItems = [...cheeks];
+    const boxItems = [];
 
     // ── 市集小攤（港區步道沿弧）──
     const counters = [], canopies = [], stallCrates = [], stallPosts = [];

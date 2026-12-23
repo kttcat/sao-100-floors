@@ -298,7 +298,7 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
     && !CITY2_BUILDINGS.some((b) => Math.hypot(b.x - CITY2_PORT.landing[0], b.z - CITY2_PORT.landing[1]) < 8));
   check('boats clear of road', city2RoadInfo(...CITY2_PORT.boat).d > 12 && Math.hypot(MAIN_PORT.boat[0], MAIN_PORT.boat[1] - 58) > 12);
 }
-// 16) 天階照原樣＋城區內部只留傳送門階梯巷 1 條、其餘坡道：連續、heightAt 對齊、blockout 同資料源
+// 16) 城區內部只留傳送門階梯巷 1 條、其餘含原天階全坡道：連續、heightAt 對齊、blockout 同資料源
 {
   let continuous = true, aligned = true;
   for (const r of CITY2_STAIRS) {
@@ -329,13 +329,14 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
   }));
   check('stairs calls budget 1 instanced', (src('second-city.js').match(/stepIM/g) || []).length >= 2
     && (src('second-city.js').match(/new THREE\.InstancedMesh\(new THREE\.BoxGeometry\(1, \.34, 1\)/g) || []).length === 1);
-  const internalStairs = CITY2_STAIRS.filter((r) => r.id !== 'sky-stair');
-  check('sky-stair unchanged + one internal stair alley (x=270)', CITY2_STAIRS.length === 7
-    && CITY2_STAIRS[0].id === 'sky-stair'
-    && CITY2_STAIRS[0].from.join() === '254,-154,11.5' && CITY2_STAIRS[0].to.join() === '254,-212,35.5'
-    && internalStairs.length === 6 && internalStairs[0].id === 'portal-stair-link'
+  const internalStairs = CITY2_STAIRS;
+  check('only portal stair alley (x=270), sky route is ramp', CITY2_STAIRS.length === 6
+    && !CITY2_STAIRS.some((r) => r.from[0] === 254)
+    && internalStairs[0].id === 'portal-stair-link'
     && internalStairs.slice(1).every((r) => r.from[0] === 270 && r.to[0] === 270)
-    && CITY2_RAMPS.length === 8 && CITY2_RAMPS.every((r) => r.from[0] !== 270));
+    && CITY2_RAMPS.length === 9 && CITY2_RAMPS.every((r) => r.from[0] !== 270)
+    && CITY2_RAMPS[0].id === 'sky-ramp'
+    && CITY2_RAMPS[0].from.join() === '254,-154,11.5' && CITY2_RAMPS[0].to.join() === '254,-212,35.5');
   // 傳送門連接：內部階梯巷距傳送門 8m（貼廣場東緣），且台階面含廣場同高 y=14 接點
   const portalDist = Math.min(...internalStairs.map((r) => {
     const dx = r.to[0] - r.from[0], dz = r.to[1] - r.from[1];
