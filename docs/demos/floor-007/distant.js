@@ -149,8 +149,11 @@ export function buildDistant(THREE, scene, { eco = false, blockout = null } = {}
   merged([[groundSkirt(), null, M(0, 0, 0)]], 0.24);
 
   // 遠山脊 r≈405（剪影級，南面海灣開口）
+  // 天空斜切修復（P0）：遠脊原無 Lectio 缺口，r408 脊牆在 Lectio（距原點
+  // 327m）視野斜切天空。與近脊同方位深缺口，東北海岸開口、脊線平滑漸降。
   merged([[ridge({ rCrest: 408, hBase: 26, hAmp: 98, seedPhase: 1.7,
-    footHex: 0x3d5a6b, crestHex: 0x5f8296 }), null, M(0, 0, 0)]], 0.26);
+    footHex: 0x3d5a6b, crestHex: 0x5f8296,
+    gapsAt: [[Math.atan2(-205, 255), 0.05, 0.6]] }), null, M(0, 0, 0)]], 0.26);
 
   // 近山脊 r≈292（橄欖綠，POI 方位脊線漸降留視線缺口）
   const CITY2 = poi('Lectio', 255, -205); // 萊克西奧主城（東北海岸山城）（實體見 second-city.js，遠景只留脊線缺口）
