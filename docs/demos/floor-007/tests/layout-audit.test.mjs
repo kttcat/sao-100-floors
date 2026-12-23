@@ -383,57 +383,17 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
     `worst=${Math.max(...houseDiff).toFixed(2)}m`);
   check('lectio sheet sinks under main terrain between cities/behind waystation',
     lectioSheetMask(128, -135) === 0 && lectioSheetMask(140, -90) === 0 && lectioSheetMask(255, -205) === 1);
-  // 山城接合（地理/物理）：台階坡面坡度連續、排水槽連續、掃掠牆/三段色/三色票/天空跟隨
+  // 回退原版後只修兩項：天空斜切（穹頂跟隨相機＋遠脊 Lectio 缺口）＋樹冠三色票
   {
-    // 坡面取樣避開路廊/巷道/房屋 pad，量台階坡面最大坡度（原 ±2.2m 近垂直）
-    const grades = [];
-    for (const bt of [158, 174, 190, 206, 222, 237]) for (let x = 206; x <= 324; x += 3) {
-      for (let dz = -1; dz <= 4; dz += 1) {
-        const zz = -(bt + dz) + 14 * Math.sin((x - 255) / 48) + 6 * Math.sin((x - 255) / 23 + 1.3);
-        if (city2RoadInfo(x, zz).d < 9) continue;
-        if (CITY2_BUILDINGS.some((b) => Math.hypot(x - b.x, zz - b.z) < 10)) continue;
-        if ([238, 254, 270, 296].some((ax) => Math.abs(x - ax) < 7)) continue;
-        if (Math.hypot((x - 255) / 92, (zz + 205) / 76) > .88) continue;
-        if (Math.hypot(x - 305, zz + 152) < 30 || Math.hypot(x - 255, zz + 254) < 18
-          || Math.hypot(x - 262, zz + 148) < 16 || Math.hypot(x - 236, zz + 240) < 14) continue;
-        grades.push(Math.abs(secondCityHeightAt(x, zz - 1) - secondCityHeightAt(x, zz + 1)) / 2);
-      }
-    }
-    grades.sort((a, b) => a - b);
-    const p90Grade = grades[Math.floor(grades.length * .9)], maxGrade = grades[grades.length - 1];
-    check('terrace riser slope continuous (talus, not cliff)',
-      grades.length > 60 && p90Grade < 1.9 && maxGrade < 3.6,
-      `p90=${p90Grade.toFixed(2)} max=${maxGrade.toFixed(2)} n=${grades.length} (upper flank rock face remains)`);
-    const scSrc = src('second-city.js'), skySrc = src('scenery.js');
-    check('sweep retaining walls + short-wall filter + capstone 3 tones',
-      scSrc.includes('addSweep') && scSrc.includes('run.length >= 5')
-      && scSrc.includes('capTones') && scSrc.includes('0xc4b294, 0xb09a76, 0xd6c6a8'));
-    check('canopy 3-tone palette + vegetation-building clearance',
-      scSrc.includes('CANOPY = [0x55763f, 0x6f8f4e, 0x8fae5e]')
-      && scSrc.includes('Math.hypot(b.w, b.d) / 2 + margin'));
-    check('sky dome follows camera (no diagonal cut)',
-      skySrc.includes('sky.position.copy(camera.position)'));
-    check('drainage channel carved through terraces', scSrc.includes('channel * 1.1'));
-    // 矮牆擋階梯 P1：巷口/路口是硬開口，短間隙合併不得橋接封死階梯巷
-    check('sweep wall hard break at stair alley (no bridging)',
-      scSrc.includes('sm.break') && scSrc.includes('break: alleyGap || roadGap')
-      && scSrc.includes('nearAlley(x, wz, .6)'));
-    // 扶壁梯形肋沿弧長等距 9m、橋台不穿牆成不規則肋條
-    check('buttresses arc-length equidistant 9m',
-      scSrc.includes('nextAt += 9') && scSrc.includes('buttresses.push')
-      && scSrc.includes('s: [.9, ry2 - hit.y + .4, 5.6]'));
-    // 方案 a 實心擋土牆：10° 收分、牆腳插地 -2m、路肩不懸板、填土托基
-    check('solid battered retaining wall (no viaduct pillars)',
-      scSrc.includes('const batter = (sm.top - sm.bot) * .18')
-      && scSrc.includes('solid-retaining-facing') && scSrc.includes('bot = Math.max(r.toe - 2, r.y - 7)')
-      && scSrc.includes('ribbon(CITY2_ROAD.map(([x, z, y]) => [x, y + .07, z]), 5.2, .5)')
-      && scSrc.includes('buttress-ribs')
-      && scSrc.includes('Math.max(0, road.d - 4.5) * 0.27'));
-    // 白方塊/粉紅灌木 P2：門階與九重葛只在地面接近台面/緩坡時生成
-    check('door steps + bougainvillea grounded filter',
-      scSrc.includes('secondCityHeightAt(p[0], p[2]) < b.y - .6')
-      && scSrc.includes('secondCityHeightAt(p[0], p[2]) >= b.y - .8')
-      && scSrc.includes('city2RoadInfo(x, z).d < 8'));
+    const scSrc = src('second-city.js'), skySrc = src('scenery.js'), distSrc = src('distant.js');
+    check('sky dome follows camera + distant ridge gap (no diagonal cut)',
+      skySrc.includes('sky.position.copy(camera.position)')
+      && distSrc.includes('天空斜切修復'));
+    check('canopy 3-tone palette', scSrc.includes('CANOPY = [0x55763f, 0x6f8f4e, 0x8fae5e]'));
+    // 階梯開口保留（原版行為）：擋土牆在巷口留缺口、牆垛只框巷側
+    check('stair alley opening kept (walls skip alley, piers flank)',
+      scSrc.includes('nearAlley(x, z, .6)) continue')
+      && scSrc.includes('ax + s * 2.1'));
   }
 }
 // 17) 經濟：hidden 商品擋、playTide 單注上限 100、可達籌碼計算、勞務日上限
