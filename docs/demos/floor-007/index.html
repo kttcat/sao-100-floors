@@ -1889,6 +1889,14 @@ if (new URLSearchParams(location.search).get('shared-sfx') === '1') {
       getDestination: () => soundscape.audioBus?.master,
       isEnabled: () => Boolean(soundscape.audioBus) && !soundscape.muted, // 解鎖前不可呼叫，否則該音檔會卡在失敗
     });
+    // 解鎖後立即預載；解鎖前預載會讓音檔卡在失敗狀態。
+    const warm = () => {
+      if (!soundscape.audioBus) return;
+      removeEventListener('pointerdown', warm); removeEventListener('keydown', warm);
+      sharedSfx.preload();
+    };
+    addEventListener('pointerdown', warm, { passive: true }); addEventListener('keydown', warm);
+    warm();
   }).catch(() => { /* 載入失敗沿用合成音 */ });
 }
 const windField = createWindField();
@@ -3520,6 +3528,9 @@ function animate() {
 }
 // proof stills 固定機位（P0 規格 V1/V2/V3）：?proof=v1|v2|v3，淨景截圖用
 const proofView = new URLSearchParams(location.search).get('proof');
+const skyPin = new URLSearchParams(location.search).get('time') || (proofView ? 'noon' : null);
+if (Object.hasOwn(SKY_TIMES, skyPin ?? '')) applySkyTime(skyPin, { quiet: true }); // 量測與截圖固定時段，不隨塔鐘變動
+if (proofView === 'hall') enterCasinoHall().then(() => casinoSys?.closePanel?.()); // 大廳固定量測點
 if (proofView) {
   const PROOF = {
     v1: { pos: [150, 98, 168], target: [-6, 2, -24] },
