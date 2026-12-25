@@ -1428,7 +1428,7 @@ function updateExplore(dt) {
     const onWood = Math.abs(explore.pos.z - 62) < 2.6 || (Math.abs(explore.pos.x) < 2.6 && explore.pos.z > 46 && explore.pos.z < 62);
     const surface = chamberOpen ? 'stone' : inDitch ? 'ditch' : muddy ? 'mud' : onWood ? 'wood'
       : (rr > 44.5 && rr < 68) || rr < 37.2 ? 'stone' : 'sand';
-    soundscape.footstep(surface, [explore.pos.x, explore.pos.y - 1.6, explore.pos.z]);
+    if (!sharedSfx?.play(surface)) soundscape.footstep(surface, [explore.pos.x, explore.pos.y - 1.6, explore.pos.z]);
   }
   const onAvenue = Math.abs(explore.pos.x) < 6 && explore.pos.z < -33 && explore.pos.z > -55;
   const onBoardwalk = Math.abs(explore.pos.z - 62) < 2.6 || (Math.abs(explore.pos.x) < 2.6 && explore.pos.z > 46 && explore.pos.z < 62);
@@ -1877,6 +1877,19 @@ async function enterCasinoHall() { if (!explore.on) setExplore(true); await hall
 document.querySelector('#casinoEnterHall').onclick = () => { casinoEnterEl.classList.remove('show'); enterCasinoHall(); };
 // 第三階段空間聲景：HRTF 定位（籠門／海浪／歡呼）＋材質腳步＋ogg 分區切歌，失敗靜默降級。
 const soundscape = createSoundscape({ eco: ecoMode });
+// 共用腳步聲試接：?shared-sfx=1 才載入；沙地無對應音檔，沿用合成音。
+let sharedSfx = null;
+if (new URLSearchParams(location.search).get('shared-sfx') === '1') {
+  import('../../shared/audio/sfx-player.js').then(({ createSharedSfx }) => {
+    const variants = (name) => [1, 2, 3].map((n) => `footstep-${name}-0${n}.ogg`);
+    sharedSfx = createSharedSfx({
+      map: { stone: variants('stone'), wood: variants('wood'), ditch: variants('shallow-water'), mud: variants('mud-leaf') },
+      getContext: () => soundscape.audioBus?.ctx,
+      getDestination: () => soundscape.audioBus?.master,
+      isEnabled: () => Boolean(soundscape.audioBus) && !soundscape.muted, // 解鎖前不可呼叫，否則該音檔會卡在失敗
+    });
+  }).catch(() => { /* 載入失敗沿用合成音 */ });
+}
 const windField = createWindField();
 let windNow = { strength: .32, x: 0, z: -.32, phase: 0 };
 
