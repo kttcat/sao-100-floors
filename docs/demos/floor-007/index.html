@@ -573,6 +573,7 @@ import { createLifeSkills } from './life-skills.js';
 import { createCasino } from './casino.js';import { createCasinoHall } from './js/world/casino-hall.js';import { HALL_CONFIG } from './js/config.js';let casinoHall = null; // 建立於 casinoSys 之後; 碰撞/互動函式先宣告避免 TDZ
 let hallInside = false; const HALL = { cx: HALL_CONFIG.center[0], cy: HALL_CONFIG.center[1], cz: HALL_CONFIG.center[2], doorZ: HALL_CONFIG.door[2], spawnZ: HALL_CONFIG.center[2] + HALL_CONFIG.spawnLocalZ }; // 出生點 local z=7.5：輪盤 collider z 1.7-5.1（pad 後 5.45），舊 z=5 落在碰撞內，分軸移動每步目的地仍 blocked 故固定無法行走; // 大廳地下 cell（y=-80）：原位置落在北脊地形內，地形穿透整間大廳；座標單一來源 HALL_CONFIG
 import { initSharedProps } from './shared-props.js';
+import { mergeSiblings, collapseGroups, createDistanceGate, instanceRigs } from './perf-batch.js';
 import { resolveSpatialHit, autoFaceYaw, dodgeVector, attackMoveFactor, dragonPush, clearInput, attachWeaponToRightHand, createInputBuffer, parryGrade, hitFeedback } from './combat-feel.js';
 import { createHitFeel, feelFromBossEvent } from './hit-feel.js';
 import { resolveSwingLock } from './soft-lock.js';
@@ -790,7 +791,7 @@ buildBoardwalk(THREE, mat, mesh, scene);     // 南側陽傘木棧道
 const harbourBoats = buildHarbourBoats(THREE, mesh, scene, { eco: ecoMode }); // 南海帆船/遊艇，摩納哥港味
 const friendlyAnimals = buildFriendlyAnimals(THREE, scene, { eco: ecoMode, onPet: (msg) => setStatus(msg) }); // 愛琴海小貓／寄居蟹／海豚
 const sharedGlbMode = new URLSearchParams(location.search).get('sharedGlb') || 'board'; // 預設只載公告牆試截圖，all 才載三件，none 全關
-const sharedProps = initSharedProps(scene, { eco: ecoMode, getChamber: () => chamberFx.group, sharedGlb: sharedGlbMode }); // 共用 glb 延後載入，eco 跳過，失敗 warn 降級
+const sharedProps = initSharedProps(scene, { eco: ecoMode, getChamber: () => chamberFx.group, sharedGlb: sharedGlbMode, onModel: (m) => glbGate.add(m) }); // 共用 glb 延後載入，eco 跳過，失敗 warn 降級
 buildLifeTraces(THREE, mat, tex, mesh, scene); // 招牌／菜單／木箱酒桶等生活痕跡（批次化）
 const monsters = buildMonsters(THREE, mat, mesh, scene); // 巨蟹 vs 鬣犬入場對峙
 buildBakedArchitecture(THREE, scene, createGeometryBaker); // baker 手刻：石塊牆／拱肋／條紋棚／屋簷線腳（合併 1 draw call）
@@ -1009,7 +1010,9 @@ const gulls = buildGulls(THREE, mesh, scene);
 const audience = buildAudience(THREE, scene);
 const sandstorm = buildSandstorm(THREE, scene);
 const chipRain = buildChips(THREE, scene);
+weather.clouds?.forEach((c) => mergeSiblings(THREE, c.group));
 
+const glbGate = createDistanceGate(THREE, camera);
 const braziers = [], spot = new THREE.SpotLight(0xffd9a0, 0, 110, .55, .45, 1.2);
 spot.position.set(0, 30, -34); spot.target.position.set(0, 0, 0);
 scene.add(spot, spot.target);
@@ -2977,6 +2980,8 @@ async function loadSharedModels() {
         const res = await loadSmartGlb(n.file, { targetHeight: n.h, role: n.role });
         if (!res?.group) continue;
         n.group.add(res.group);
+        mergeSiblings(THREE, n.fallback);
+        glbGate.add(res.group, 45, n.fallback);
         n.rig = res;
         n.fallback.visible = false;
         if (typeof window !== 'undefined') window.__F007_SHARED__.npcs++;
@@ -2991,6 +2996,7 @@ async function loadSharedModels() {
       if (!res?.group) continue;
       res.group.position.set(b.flame.position.x, 3.82, b.flame.position.z);
       arena.add(res.group);
+      glbGate.add(res.group, 35);
       b.flame.position.y = 5.75;
       b.light.position.y = 6.15;
       if (typeof window !== 'undefined') window.__F007_SHARED__.braziers++;
@@ -3010,6 +3016,7 @@ async function loadSharedModels() {
       if (!res?.group) continue;
       res.group.position.set(x, 0.04, z);
       res.group.rotation.y = rotY;
+      glbGate.add(res.group);
       scene.add(res.group);
       if (typeof window !== 'undefined') window.__F007_SHARED__.env++;
     }
@@ -3045,6 +3052,7 @@ async function loadSharedModels() {
       if (!res?.group) continue;
       res.group.position.set(x, -4.5, z); // chamber 局部座標：地板 y=-4.5
       res.group.rotation.y = rotY;
+      glbGate.add(res.group);
       chamberFx.group.add(res.group);
       if (typeof window !== 'undefined') window.__F007_SHARED__.chamberEnv++;
     }
@@ -3107,6 +3115,10 @@ async function loadSkyEnvironment() {
 // loadSkyEnvironment 已併入上方 idleEnhance（eco 跳過、idle 後生成），不在啟動路徑同步跑 PMREM。
 
 
+mergeSiblings(THREE, friendlyAnimals.group); // 貓／海豚：只有父節點會動
+friendlyAnimals.group.children.slice(0, ecoMode ? -1 : -2).forEach((a) => glbGate.add(a, 45)); // 貓／寄居蟹：遠看不可辨；海豚自己控制顯示
+const gullBatch = instanceRigs(THREE, scene, gulls.gulls.map((g) => g.group));
+collapseGroups(THREE, scene); // 房屋六面材質陣列：同材質只畫一次
 // ---- 效能：類別診斷 + 靜態分格合併/實例化（目標 calls 100-150，provisional）----
 // 只碰白名單靜態材質（白屋/賭場/鬥技場/大道）的小中型 mesh；動畫生物、NPC、Boss、
 // 密室、籠門、鐵盤、橫幅、水晶燈、透明/多材質/大件一律不碰，美術與互動不變。
@@ -3381,6 +3393,7 @@ function animate() {
   grounding.update(t, windNow);
   weather.update(t, dt, state.rain);
   gulls.update(t, state.rain);
+  gullBatch.update();
   audience.update(t, dt);
   sandstorm.update(dt, state.sand);
   chipRain.update(dt);
@@ -3488,6 +3501,7 @@ function animate() {
   }
   hitFeel.applyCamera(camera, dt);
   updatePerfCellCulling();
+  if (!hallInside) glbGate.update(); // 廳內由 setOutdoorHidden 控制
   bootQueue.runBoot(!document.getElementById('f007Menu')?.classList.contains('done') ? 7 : 2); // 選單期 6-8ms、步行期 2ms
   if (casinoHall?.mergedCells?.length && ++mergeCullNo % 30 === 0) updateMergedCellCulling();
   processFrameJobs(); // 幀預算：每幀最多 3 job / 2ms
