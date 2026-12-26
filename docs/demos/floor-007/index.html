@@ -494,7 +494,7 @@
     }, true);
     apply();
     document.addEventListener('DOMContentLoaded', apply);
-    if (params.has('proof') || params.get('menu') === 'off') { started = true; menu.remove(); resolveReady(lang); }
+    if (params.has('proof') || params.get('menu') === 'off' || ['beach','arena','casino','hall'].includes(params.get('view'))) { started = true; menu.remove(); resolveReady(lang); }
     else { const first = menu.querySelector(`[data-lang="${lang}"]`); if (first) first.focus(); }
   })();
 </script>
@@ -549,7 +549,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { makeTextures } from './textures.js';
-import { DEV_TELEPORTS, parseDevFlag, flyVertical, formatDevHud } from './dev-mode.js';
+import { DEV_TELEPORTS, parseDevFlag, parseTestView, flyVertical, formatDevHud } from './dev-mode.js';
 import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildHarbourBoats, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails, buildBakedArchitecture, buildLifeProps, buildTerrainTerraces, HOUSE_LAYOUT, FRONT_STAIR, PALM_LAYOUT } from './scenery.js';
 import { createFloorLighting } from './lighting.js';
 import { detectPerfTier, createFpsDowngrader, pixelBudgetCap, createFrameStats } from './perf-tier.js';
@@ -3040,7 +3040,8 @@ if (!ecoMode) {
 async function bootShared() {
   const lang = await (window.__F007_MENU__?.ready ?? Promise.resolve('zh'));
   const en = lang === 'en';
-  try {
+  if (parseTestView(location.search)) { setStatus('測試入口：已跳過登入'); }
+  else try {
     const { launchLinkStartLogin } = await import(SHARED.linkStartLogin);
     launchLinkStartLogin({ floorNumber: 7, floorTitle: en ? 'Eternal-Summer Casino & Monster Colosseum' : '常夏賭場與怪物鬥技場', allowCustomId: true, onComplete: ({ playerId }) => setStatus(en ? `LINK START complete: ${playerId}` : `LINK START 完成：${playerId}`) });
   } catch (err) { console.warn('[floor-007] LINK START 未載入', err); setStatus(en ? 'Local draft mode: shared LINK START not loaded' : '本地草稿模式：共用 LINK START 未載入'); }
@@ -3535,6 +3536,22 @@ if (proofView) {
     camera.position.set(...PROOF.pos);
     controls.target.set(...PROOF.target);
     if (PROOF.night && !state.night) document.querySelector('[data-gimmick="daynight"]')?.click();
+  }
+}
+// 測試入口（?view=beach|arena|casino|hall，白名單見 dev-mode.js TEST_VIEWS）：
+// 合法機位自動跳過主選單/登入並鎖定站位朝向；無參數或非法參數完全不介入。
+const testView = parseTestView(location.search);
+if (testView) {
+  setExplore(true);
+  if (testView.id === 'hall') {
+    hallTeleport([testView.x, testView.y, testView.z], testView.yaw, '測試入口：賭場大廳', true)
+      .then(() => { explore.pitch = testView.pitch; camSnap = true; });
+  } else {
+    explore.pos.set(testView.x, testView.y, testView.z);
+    explore.yaw = testView.yaw; explore.pitch = testView.pitch;
+    explore.vy = 0; explore.jumpY = 0; explore.grounded = true;
+    camera.position.copy(explore.pos); camSnap = true;
+    setStatus(`測試入口：${testView.label}`);
   }
 }
 window.__F007_LOADING__?.stage('scene', '場景就緒，準備第一幀…');

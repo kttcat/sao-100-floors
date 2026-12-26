@@ -1,7 +1,15 @@
 import assert from 'node:assert';
-import { DEV_TELEPORTS, parseDevFlag, flyVertical, formatDevHud } from '../dev-mode.js';
+import { DEV_TELEPORTS, TEST_VIEWS, parseDevFlag, parseTestView, flyVertical, formatDevHud } from '../dev-mode.js';
 assert.equal(parseDevFlag('?dev=1'), true); assert.equal(parseDevFlag(''), false);
 assert.equal(DEV_TELEPORTS.find(t=>t.id==='viewpoint').x, 255);
 assert.equal(flyVertical(new Set(['Space'])),1); assert.equal(flyVertical(new Set(['KeyC'])),-1);
 assert.match(formatDevHud({x:1,y:2,z:3,fps:60,calls:100,fly:true}),/calls:100/);
+assert.deepEqual(TEST_VIEWS.map(v=>v.id), ['beach','arena','casino','hall']);
+for (const v of TEST_VIEWS) for (const k of ['x','y','z','yaw','pitch']) assert.equal(Number.isFinite(v[k]), true, `${v.id}.${k}`);
+assert.equal(parseTestView('?view=beach').id, 'beach');
+assert.equal(parseTestView('?view=hall').z, -88.4);
+assert.equal(parseTestView('?view=nope'), null);
+assert.equal(parseTestView('?view='), null);
+assert.equal(parseTestView(''), null);
+assert.equal(parseTestView('?dev=1'), null);
 console.log('dev-mode tests pass');
