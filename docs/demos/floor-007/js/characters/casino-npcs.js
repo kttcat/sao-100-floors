@@ -759,13 +759,13 @@ export function createCasinoNpcs(THREE) {
             const count = g.attributes.position.count;
             if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
             // 顏色烘焙：原頂點色 × 材質色（共用材質靠頂點色區分衣著/膚色）
-            const src = g.attributes.color?.array;
+            const src = g.attributes.color; // 用 getX/Y/Z：兼容 RGBA 四通道與 normalized 整數色，不假設 itemSize=3 的 Float32Array
             const base = mesh.material.color || { r: 1, g: 1, b: 1 };
             const col = new Float32Array(count * 3);
             for (let i = 0; i < count; i++) {
-              col[i * 3] = (src ? src[i * 3] : 1) * base.r;
-              col[i * 3 + 1] = (src ? src[i * 3 + 1] : 1) * base.g;
-              col[i * 3 + 2] = (src ? src[i * 3 + 2] : 1) * base.b;
+              col[i * 3] = (src ? src.getX(i) : 1) * base.r;
+              col[i * 3 + 1] = (src ? src.getY(i) : 1) * base.g;
+              col[i * 3 + 2] = (src ? src.getZ(i) : 1) * base.b;
             }
             g.setAttribute('color', new THREE.BufferAttribute(col, 3));
             return g;
