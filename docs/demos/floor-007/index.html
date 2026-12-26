@@ -449,7 +449,10 @@
       const STAGE = { '載入場景模組…': 'Loading scene modules…', '建立沃爾普塔場景…': 'Building Volupta…', '場景就緒，準備第一幀…': 'Scene ready, preparing first frame…' };
       if (ml) { const zh = Object.keys(STAGE).find((k) => k === ml.textContent || STAGE[k] === ml.textContent); if (zh) ml.textContent = lang === 'en' ? STAGE[zh] : zh; }
       menu.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
-      for (const [sel, zh, en] of STATIC) { const el = document.querySelector(sel); if (el) el.textContent = lang === 'en' ? en : zh; }
+      for (const [sel, zh, en] of STATIC) { const el = document.querySelector(sel); if (!el) continue;
+        if (sel === '[data-gimmick="daynight"]' && el.dataset.night === 'true')
+          el.textContent = lang === 'en' ? '🌙 Toggle day race' : '🌙 切換日賽';
+        else el.textContent = lang === 'en' ? en : zh; }
       // 圖標鈕無文字：名稱走 aria-label/title，中英同步
       for (const [sel, zh, en, zhT, enT] of [['#capMap', '地圖', 'Map', '地圖（M）', 'Map (M)'], ['#capPerf', '效能', 'Performance', '效能檢查（P）', 'Performance check (P)']]) {
         const el = document.querySelector(sel); if (el) { el.setAttribute('aria-label', lang === 'en' ? en : zh); el.title = lang === 'en' ? enT : zhT; }
@@ -1729,7 +1732,10 @@ function applySkyTime(mode, opts = {}) {
     b.setAttribute('aria-pressed', String(on));
   });
   const dn = document.querySelector('[data-gimmick="daynight"]');
-  if (dn) { dn.textContent = p.night ? '🌙 切換日賽' : '🌙 切換夜賽'; dn.classList.toggle('active', p.night); }
+  if (dn) { const en = window.__F007_MENU__?.lang === 'en';
+    dn.textContent = en ? (p.night ? '🌙 Toggle day race' : '🌙 Toggle night race') : (p.night ? '🌙 切換日賽' : '🌙 切換夜賽');
+    dn.dataset.night = String(p.night); dn.classList.toggle('active', p.night); }
+  try { renderOdds(); } catch { /* 初始化期賠率依賴未就緒，尾端 renderOdds 補上 */ } // 夜賽因子同步賠率牌：塔鐘夜間開頁／切夜賽都即時更新，不等下注
   if (!opts.quiet) setStatus(mode === 'live' ? `🕐 實時 LIVE：跟隨塔鐘（${p.label}）` : `${p.label}：天空時間已切換`);
 }
 window.__F007_SKY_TIME__ = applySkyTime;
@@ -2996,7 +3002,7 @@ async function loadSharedModels() {
       if (!res?.group) continue;
       res.group.position.set(b.flame.position.x, 3.82, b.flame.position.z);
       arena.add(res.group);
-      glbGate.add(res.group, 35);
+      glbGate.add(res.group, 175); // 與火焰 LOD 180/160 對齊：看台遠看火盆本體不先消失只剩火焰浮著
       b.flame.position.y = 5.75;
       b.light.position.y = 6.15;
       if (typeof window !== 'undefined') window.__F007_SHARED__.braziers++;
