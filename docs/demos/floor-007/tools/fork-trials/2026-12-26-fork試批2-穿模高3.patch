@@ -1,0 +1,72 @@
+fork 試批2 穿模高3修法 patch（存證，未套用共用工作樹、未推 fork、未開 PR）
+基底：#901 head 內容（本地 measure clone b7e25d9 + 戶外 patch 未提交部分）index.html
+旗標：預設開；?clipfix=0 全回滾
+
+--- a/docs/demos/floor-007/index.html
++++ b/docs/demos/floor-007/index.html
+@@ -841,8 +841,32 @@
+   pier.position.set(MAIN_PORT.x, .5, 70); pier.receiveShadow = true; scene.add(pier);
+   scene.add(buildFerryBoat(THREE, MAIN_PORT.boat[0], -0.2, MAIN_PORT.boat[1], 0.15));
+ }
++// 穿模高3試修（fork trial，?clipfix=0 全回滾）：鳥瞰平面外露／看台相機穿葉／傳送落點陷碰撞。
++const CLIP_FIX = new URLSearchParams(location.search).get('clipfix') !== '0';
++// 純函式（可測）：相機水平推出棕櫚樹冠圓柱（冠半徑約葉長 5m 內縮、冠高帶 4–8.5m×scale）。
++function clipPushOutOfCrowns(pos, layout) {
++  for (const [px, pz, sc = 1] of layout) {
++    if (pos.y < 4 * sc || pos.y > 8.5 * sc) continue;
++    const dx = pos.x - px, dz = pos.z - pz, d = Math.hypot(dx, dz), r = 4.8 * sc;
++    if (d >= r) continue;
++    const ux = d > .001 ? dx / d : 1, uz = d > .001 ? dz / d : 0;
++    pos.x = px + ux * (r + .02); pos.z = pz + uz * (r + .02);
++  }
++  return pos;
++}
++// 純函式（可測）：傳送落點若在碰撞內，螺旋找最近可走點（半徑至 6m；噴泉 collider
++// r3.4+pad.35=3.75，原脫困螺旋上限 3m 推不出，落中心即陷死）。全擋回原點。
++function findFreeLanding(x, z, blocked) {
++  if (!blocked(x, z)) return [x, z];
++  for (let rad = .4; rad <= 6; rad += .4) for (let i = 0; i < 24; i++) {
++    const a = i / 24 * Math.PI * 2, nx = x + Math.cos(a) * rad, nz = z + Math.sin(a) * rad;
++    if (!blocked(nx, nz)) return [nx, nz];
++  }
++  return [x, z];
++}
+ function teleportTo(x, z, yaw, msg) {
+   bootQueue.drain(); secondCity.ensureBuilt(); // 未建區傳送前同步補完，碰撞先行＋幾何不缺席
++  if (CLIP_FIX) [x, z] = findFreeLanding(x, z, exploreBlocked); // 落點驗證：不落噴泉/碰撞中心
+   explore.pos.set(x, 1.7 + Math.max(0, secondCityHeightAt(x, z)), z);
+   explore.yaw = yaw; explore.vy = 0; explore.jumpY = 0; explore.grounded = true; camSnap = true;
+   setStatus(msg); beep(660, .18);
+@@ -865,6 +889,14 @@
+ const promenade = mesh(new THREE.RingGeometry(92, 99, 96), mat.white, 0, 0.12, 0); // 外圈環形步道
+ promenade.rotation.x = -Math.PI / 2; promenade.castShadow = false;
+ plaza.rotation.x = -Math.PI / 2; plaza.castShadow = false;
++// 鳥瞰平面外露試修：地形方平面 360×360（半對角 254.6m）與沙面圓 r99 之外無底，
++// 軌道最遠 160m＋俯角可見方邊/圓邊外露天空色。加 r460 霧色底盤（1 call、y-0.55
++// 在海面 -0.38 與沙面 -0.08 之下，不改可走區畫面），邊推到霧外。?clipfix=0 不加。
++if (CLIP_FIX) {
++  const skirt = mesh(new THREE.CircleGeometry(460, 64),
++    new THREE.MeshStandardMaterial({ color: 0xa8c8c0, roughness: 1 }), 0, -0.55, 0);
++  skirt.rotation.x = -Math.PI / 2; skirt.castShadow = false; skirt.receiveShadow = false;
++}
+ // 道路結構（分級：主大道 → 環路 → 放射連接道 → 房屋間巷弄）：
+ // 主大道北段為既有迎賓大道高台（12m＋藍中軸），此處補南北入口銜接段；
+ // 環路兩圈、放射道 6 條、巷弄 6 條折線穿房屋帶接外圈步道（無斷頭），
+@@ -1858,6 +1890,8 @@
+     if (inside) { if (!casinoHall) { setStatus('載入賭場大廳…'); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); } await ensureHall(); if (casinoHall.group.parent !== scene) scene.add(casinoHall.group); casinoHall.group.visible = true; setOutdoorHidden(true); }
+     else { hallInside = false; hallWanted = false; try { casinoSys?.closePanel?.(); } catch {} setOutdoorHidden(false); }
+     hallInside = Boolean(inside); document.body.classList.toggle('hall-inside', hallInside);
++    // 大廳傳送落點驗證（狀態已切換，exploreBlocked 口徑正確）：落點在碰撞內先找最近可走點。
++    if (CLIP_FIX) { const [lx, lz] = findFreeLanding(pos[0], pos[2], exploreBlocked); pos = [lx, pos[1], lz]; }
+     explore.pos.set(...pos); explore.yaw = yaw; explore.pitch = -.05; camSnap = true;
+     setStatus(msg);
+     if (!inside && casinoHall) { hallWanted = false; casinoHall.group.visible = false; scene.remove(casinoHall.group); if (!outdoorVariantWarmed) { await prewarmShaders(); outdoorVariantWarmed = true; } } // 離廳仍在黑幕下：補編室外變體，不把重編譯留給離廳首幀
+@@ -3420,6 +3454,8 @@
+         const push = 13.4 / (cd || .001);
+         camera.position.x *= push; camera.position.z = -78 + (camera.position.z + 78) * push;
+       }
++      // 看台/軌道相機穿葉試修：原只有賭場圓柱＋不鑽地，軌道/飛行可進棕櫚樹冠。
++      if (CLIP_FIX) clipPushOutOfCrowns(camera.position, PALM_LAYOUT);
+     }
+   }
+   updateNpcs(t, dt);

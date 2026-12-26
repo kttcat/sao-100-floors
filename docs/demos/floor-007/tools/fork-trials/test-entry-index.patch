@@ -1,0 +1,15 @@
+--- a/docs/demos/floor-007/index.html
++++ b/docs/demos/floor-007/index.html
+@@ loading gate @@
+-    if (params.has('proof') || params.get('loading') === 'off') { api.doneFlag = true; el.remove(); return; }
++    if (params.has('proof') || params.has('view') || /^#(?:view=)?v\d+$|^#(?:view=)?hall$/.test(location.hash) || params.get('loading') === 'off') { api.doneFlag = true; el.remove(); return; }
+@@ menu gate @@
+-    if (params.has('proof') || params.get('menu') === 'off') { started = true; menu.remove(); resolveReady(lang); }
++    if (params.has('proof') || params.has('view') || /^#(?:view=)?v\d+$|^#(?:view=)?hall$/.test(location.hash) || params.get('menu') === 'off') { started = true; menu.remove(); resolveReady(lang); }
+@@ proof stills @@
+-const proofView = new URLSearchParams(location.search).get('proof');
++const proofView = new URLSearchParams(location.search).get('proof')
++  || new URLSearchParams(location.search).get('view')
++  || (location.hash.match(/^#(?:view=)?(v\d+|hall)$/) || [])[1]
++  || null;
++window.__F007_TEST_ENTRY__ = proofView ? { view: proofView, skip: true } : null;

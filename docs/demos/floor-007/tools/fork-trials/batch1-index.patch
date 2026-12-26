@@ -1,0 +1,45 @@
+--- index.html.orig	2026-12-26 00:39:09.001163767 +0000
++++ index.html	2026-12-26 00:39:29.431892260 +0000
+@@ -553,6 +553,8 @@
+ import { DEV_TELEPORTS, parseDevFlag, flyVertical, formatDevHud } from './dev-mode.js';
+ import { buildCasino, buildHouses, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildHarbourBoats, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails, buildBakedArchitecture, buildLifeProps, buildTerrainTerraces, HOUSE_LAYOUT, FRONT_STAIR, PALM_LAYOUT } from './scenery.js';
+ import { createFloorLighting } from './lighting.js';
++import { parseVisualFlags, addStaticAO, addLampField, addOutline, proceduralTexkitCanvas } from './visual-trials.js';
++const visualFlags = parseVisualFlags(location.search); // fork試批1逐項旗標
+ import { detectPerfTier, createFpsDowngrader, pixelBudgetCap, createFrameStats } from './perf-tier.js';
+ import { buildChamber, createChamberStory, CHAMBER_VIEW } from './chamber.js';
+ import { createGeometryBaker } from './baker.js';
+@@ -2418,11 +2420,17 @@
+   ? (fn) => requestIdleCallback(fn, { timeout: 3000 })
+   : (fn) => setTimeout(fn, 1200);
+ if (!ecoMode) idleEnhance(() => {
+-  applyPBR(mat.white, 'plaster', 2, 2);       // 大賭場與聖托里尼白屋
+-  applyPBR(mat.stone, 'castle_stone', 4, 2);  // 看台與石柱
+-  applyPBR(mat.iron, 'dark_iron', 2, 2);      // 中央鐵盤與籠門
+-  applyPBR(mat.roof, 'roof', 2, 2);           // 出口屋頂與遮陽棚
+-  loadSkyEnvironment();
++  if (visualFlags.texkit.has('plaster')) applyPBR(mat.white, 'plaster', 2, 2);
++  if (visualFlags.texkit.has('stone')) applyPBR(mat.stone, 'castle_stone', 4, 2);
++  if (visualFlags.texkit.has('metal')) applyPBR(mat.iron, 'dark_iron', 2, 2);
++  if (visualFlags.texkit.has('roof')) applyPBR(mat.roof, 'roof', 2, 2);
++  // marble/wood 無選定CC0 asset：程序化canvas驗管線，不下載不明資產
++  for (const [kind, m] of [['marble', mat.stone], ['wood', mat.trunk]]) {
++    if (!visualFlags.texkit.has(kind)) continue;
++    const c = proceduralTexkitCanvas(kind);
++    if (c) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; m.map = t; m.needsUpdate = true; }
++  }
++  if (visualFlags.pmrem) loadSkyEnvironment(); // ?pmrem=0 回退
+ });
+ 
+ 
+@@ -3115,6 +3123,10 @@
+ // loadSkyEnvironment 已併入上方 idleEnhance（eco 跳過、idle 後生成），不在啟動路徑同步跑 PMREM。
+ 
+ 
++// fork試批1：AO/lamp/描邊逐項旗標（預設關，?trial=ao,lamp,outline）
++if (visualFlags.ao) addStaticAO(THREE, scene, NPCS.map(n => ({ x: n.x, z: n.z, radius: 1.1 })));
++if (visualFlags.lamp) addLampField(THREE, scene, braziers.map(b => ({ x: b.flame.position.x, z: b.flame.position.z, radius: 7 })));
++if (visualFlags.outline) NPCS.forEach(n => addOutline(THREE, n.group));
+ mergeSiblings(THREE, friendlyAnimals.group); // 貓／海豚：只有父節點會動
+ friendlyAnimals.group.children.slice(0, ecoMode ? -1 : -2).forEach((a) => glbGate.add(a, 45)); // 貓／寄居蟹：遠看不可辨；海豚自己控制顯示
+ const gullBatch = instanceRigs(THREE, scene, gulls.gulls.map((g) => g.group));

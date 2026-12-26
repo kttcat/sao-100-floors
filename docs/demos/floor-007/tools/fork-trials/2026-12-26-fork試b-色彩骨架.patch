@@ -1,0 +1,38 @@
+fork 試 b 色彩骨架 patch（存證，未套用、未推 fork、未開 PR）
+基底：#901 head 內容（本地 measure clone b7e25d9 + 戶外 patch 未提交部分）
+檔案：docs/demos/floor-007/index.html（單檔，lighting.js 不改）
+旗標：預設 AgX 候選；?tonemap=aces|none 對照；?colortemp=0 全回滾（ACES + 原霧色）
+
+--- a/docs/demos/floor-007/index.html
++++ b/docs/demos/floor-007/index.html
+@@ renderer 設定（原 L672-673）@@
+-renderer.toneMapping = THREE.ACESFilmicToneMapping;
++// 色彩骨架試驗（fork trial b，數字停放）：AgX 預設候選，?tonemap=aces|none 對照，
++// ?colortemp=0 全回滾舊行為（ACES＋原霧色）。注意：非 eco 走 coast 線性管線
++// （lighting.js 設 NoToneMapping＋自帶 grade shader），本設定只影響 eco 直繪與
++// coast/aincrad 雙失敗降級直繪（lighting.js savedToneMapping 自動承接本值）；
++// coast grade 是否改 AgX 近似，待截圖對照後另定，不在本 patch。
++const colorParams = new URLSearchParams(location.search);
++const colorSkeleton = colorParams.get('colortemp') !== '0';
++const toneMapParam = colorParams.get('tonemap');
++renderer.toneMapping = !colorSkeleton || toneMapParam === 'aces'
++  ? THREE.ACESFilmicToneMapping
++  : toneMapParam === 'none' ? THREE.NoToneMapping : THREE.AgXToneMapping;
++window.__F007_COLORTEMP__ = { skeleton: colorSkeleton, tonemap: toneMapParam || (colorSkeleton ? 'agx' : 'aces') };
+ renderer.toneMappingExposure = 1.0; // 海濱常夏：降暖曝，白牆不發黃
+
+@@ applySkyTime（原 L1712）@@
+-  scene.background.set(p.bg); scene.fog.color.set(p.fog); distant.setHaze(scene.fog.color); // 遠景霾色跟天空時間
++  scene.background.set(p.bg);
++  // 霧收斂同色源：霧色由 bg 與原 fog 同源混出（FOG_MIX provisional，數字停放），
++  // 遠景霾色同步；?colortemp=0 回原 fog 值逐字不變。
++  if (colorSkeleton) scene.fog.color.set(p.bg).lerp(new THREE.Color(p.fog), 0.5);
++  else scene.fog.color.set(p.fog);
++  distant.setHaze(scene.fog.color); // 遠景霾色跟天空時間
+
+驗證計畫（套用後）：
+1. 語法：node --check 抽出 module 或瀏覽器 console 無錯。
+2. 同機位截圖：?proof=v1&eco=1 三組（預設 AgX／?tonemap=aces／?colortemp=0），
+   day/dusk/night 各一；非 eco coast 路徑另截確認無變化（預期不變）。
+3. 量測：同 level/pr calls/median 對 P0 基線，單項增量門檻見決策包 b（待拍）。
+4. 回滾：?colortemp=0 應與現行畫面逐項一致（ACES＋原霧色）。

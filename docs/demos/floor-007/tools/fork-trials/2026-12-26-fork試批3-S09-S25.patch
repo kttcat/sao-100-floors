@@ -1,0 +1,92 @@
+# fork 試批3 patch（本地存證，未套用、未推 fork、未開 PR）
+# 基底：本地量測樹 docs/demos/floor-007/index.html（HEAD b7e25d9 + 戶外 patch 未提交）
+# 行號為基底檔行號；套用前須對 #901 head 2da84c1 重新對位。
+
+diff --git a/docs/demos/floor-007/index.html b/docs/demos/floor-007/index.html
+--- a/docs/demos/floor-007/index.html
++++ b/docs/demos/floor-007/index.html
+@@ -554,6 +554,7 @@
+ import { createFloorLighting } from './lighting.js';
+ import { detectPerfTier, createFpsDowngrader, pixelBudgetCap, createFrameStats } from './perf-tier.js';
++import { createDynres, enabled as dynresEnabled } from '../../shared/dynres/dynres.js';
+ import { buildChamber, createChamberStory, CHAMBER_VIEW } from './chamber.js';
+
+@@ -659,9 +660,16 @@
+-const fpsDowngrader = createFpsDowngrader();
+-const pixelCap = () => pixelBudgetCap({ width: innerWidth, height: innerHeight, mobile: perfTier.mobile, eco: perfTier.eco, level: fpsDowngrader.level, pixelCap: perfTier.pixelCap, devicePixelRatio: devicePixelRatio || 1 }); // 像素預算：桌機 200 萬／mobile·eco 95 萬（provisional）
++// S25 dynres 取代 L3（不並行）：dynres 開時像素比唯一 owner 是 dynres scale，
++// fpsDowngrader 只剩 L1 關後處理／L2 陰影減半（maxLevel 2）；
++// ?dynres=0 回滾舊路徑（maxLevel 3，L3 像素比壓 1），同一時間只有一個 owner。
++const dynresOn = dynresEnabled(new URLSearchParams(location.search).get('dynres'));
++const fpsDowngrader = createFpsDowngrader({ maxLevel: dynresOn ? 2 : 3 });
++let dynresScale = 1;
++const basePixelCap = () => pixelBudgetCap({ width: innerWidth, height: innerHeight, mobile: perfTier.mobile, eco: perfTier.eco, level: fpsDowngrader.level, pixelCap: perfTier.pixelCap, devicePixelRatio: devicePixelRatio || 1 }); // 像素預算：桌機 200 萬／mobile·eco 95 萬（provisional）
++const pixelCap = () => basePixelCap() * dynresScale;
+ const renderer = new THREE.WebGLRenderer({ antialias: true });
+
+@@ -688,6 +696,17 @@
+ const lighting = createFloorLighting(renderer, scene, camera, document.querySelector('#lightingBadge'), perfTier);
++// dynres 參數用共用 DEFAULTS（window1000/high18/low12/step.1/floor.6，provisional 數字停放）。
++// apply 必須連 lighting.resize 一起，否則後處理 RT 與畫布像素比脫節。
++const dynres = createDynres({
++  on: dynresOn,
++  apply: (scale) => {
++    dynresScale = scale;
++    renderer.setPixelRatio(pixelCap());
++    renderer.setSize(innerWidth, innerHeight);
++    lighting.resize?.(innerWidth, innerHeight);
++  },
++});
+
+@@ -1881,10 +1900,13 @@
+ const soundscape = createSoundscape({ eco: ecoMode });
+-// 共用腳步聲試接：?shared-sfx=1 才載入；沙地無對應音檔，沿用合成音。
++// 共用腳步聲（S09）預設開：?sfx=local 或 ?shared-sfx=0 回滾合成音；
++// ?shared-sfx=1 維持相容（同預設）。沙地無對應音檔，沿用合成音（soundscape STEP.sand）。
+ let sharedSfx = null;
+-if (new URLSearchParams(location.search).get('shared-sfx') === '1') {
++const sfxParams = new URLSearchParams(location.search);
++if (sfxParams.get('sfx') !== 'local' && sfxParams.get('shared-sfx') !== '0') {
+   import('../../shared/audio/sfx-player.js').then(({ createSharedSfx }) => {
+     const variants = (name) => [1, 2, 3].map((n) => `footstep-${name}-0${n}.ogg`);
+     sharedSfx = createSharedSfx({
+       map: { stone: variants('stone'), wood: variants('wood'), ditch: variants('shallow-water'), mud: variants('mud-leaf') },
+       getContext: () => soundscape.audioBus?.ctx,
+       getDestination: () => soundscape.audioBus?.master,
+       isEnabled: () => Boolean(soundscape.audioBus) && !soundscape.muted, // 解鎖前不可呼叫，否則該音檔會卡在失敗
+     });
+     // 解鎖後立即預載；解鎖前預載會讓音檔卡在失敗狀態。
+     const warm = () => {
+       if (!soundscape.audioBus) return;
+       removeEventListener('pointerdown', warm); removeEventListener('keydown', warm);
+       sharedSfx.preload();
+     };
+     addEventListener('pointerdown', warm, { passive: true }); addEventListener('keydown', warm);
+     warm();
+   }).catch(() => { /* 載入失敗沿用合成音 */ });
+ }
+
+@@ -1868,7 +1887,7 @@
+-    hallTransition = false; perfCooldownUntil = performance.now() + 2000; fpsDowngrader.resetWindow?.(); // 寬限起點清窗，轉場樣本不帶入
++    hallTransition = false; perfCooldownUntil = performance.now() + 2000; fpsDowngrader.resetWindow?.(); dynres.reset(performance.now()); // 寬限起點清窗，轉場樣本不帶入（dynres 同步清）
+
+@@ -3341,10 +3363,12 @@
+     // 進/離廳寬限：轉場中與轉場後 2s 不餵降檔器。舊寫法 feed 照吃、level
+     // 已變但 apply 被跳過，下一窗 changedTo=null 永不補套，level 與畫面脫節。
+     if (!hallTransition && frameNow > perfCooldownUntil) {
+       const prevLevel = fpsDowngrader.level;
+       const changedTo = fpsDowngrader.feed(frameNow - lastFrameAt);
+       if (changedTo !== null) applyPerfLevel(changedTo, prevLevel); // 回到 L0 時 changedTo 為 0，須用 !== null
++      // dynres 與降檔器同寬限閘門餵樣；轉場幀不進 p90（pause>500ms 亦自清）。
++      dynres.sample(frameNow, frameMs);
+     }
+   }
+
+@@ -3516,6 +3540,7 @@
+   window.__F007_PERF__ = {
+     tier: perfTier.tier,
+     level: fpsDowngrader.level,
++    dynres: { on: dynresOn, scale: dynres.scale },
+     medianMs: fpsDowngrader.medianMs,
+     calls: renderer.info.render.calls,
+     triangles: renderer.info.render.triangles,
