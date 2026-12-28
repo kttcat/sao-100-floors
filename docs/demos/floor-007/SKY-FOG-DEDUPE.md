@@ -20,3 +20,9 @@
 - `single` 路徑目標：只保留 `AincradSky` 為天空來源（`skyFx` 改為載入失敗才建立，或建立後 dispose 而非僅 `visible=false`）；只保留一個霧來源（`scene.fog` 為權威，preset density／horizonHaze 與 `distant.setHaze` 二擇一併記錄理由）。
 - 回滾：URL 改回 `?skyfog=legacy` 即恢復現況；旗標驗證通過前不得移除 legacy 路徑，移除須另一個 commit，可單獨 revert。
 - 驗收：`legacy`／`single` 各截圖比對日夜、eco、`?sky=off`、共用天空載入失敗四種情境，並確認無雙天穹殘留與霧色跳變。
+
+## Parked（2026-12-28）
+
+- 狀態：proposal parked；uyu 於 2026-12-28 核准 option a：保留本分支（keep branch），不繼續推進、不開 PR。
+- 理由：`skyFx` 是 eco／共用天空載入失敗（load-fail）時的 fallback；共用天空成功時它已 hidden、0 draw，刪除不省 FPS，僅省約 37 行。
+- 三霧角色不同（線性 `scene.fog`、共用天空 preset 的 fog／horizonHaze、遠景手動霧化），非單純重複，貿然合併的風險大於收益。
