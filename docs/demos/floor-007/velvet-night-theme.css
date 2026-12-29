@@ -1,0 +1,53 @@
+/* Floor 007 velvet-night 主題層（#56 token 試作）
+   只在 [data-theme="velvet-night"] 局部生效；白日場景不套。
+   元件只引用 token，不新增寫死色碼。字體僅 font-family fallback，
+   未嵌入字體檔（授權檔未逐檔核，子集大小未驗）。 */
+:root{
+  --deco-gold:#c9a227;
+  --gold-soft:#e8cf8a;
+  --velvet-wine:#4a0e18;
+  --velvet-green:#123528;
+  --ivory:#f3ead8;
+  --ink:#0b0b0f;
+  --line-1:1px;
+  --line-2:2px;
+  --motion-fast:160ms;
+  --motion-slow:560ms;
+}
+[data-theme="velvet-night"]{
+  --vn-bg:radial-gradient(120% 140% at 50% 0%,var(--velvet-wine) 0%,var(--ink) 78%);
+  --vn-fg:var(--ivory);
+  --vn-accent:var(--deco-gold);
+  --vn-accent-soft:var(--gold-soft);
+  --vn-panel:var(--velvet-green);
+  color:var(--vn-fg);
+  background:var(--vn-bg);
+  border:var(--line-2) solid var(--vn-accent);
+  border-radius:6px;
+  font-family:Cinzel,"Noto Serif TC",serif;
+}
+[data-theme="velvet-night"] h2{letter-spacing:.14em;color:var(--vn-accent);margin:0 0 14px}
+[data-theme="velvet-night"] button{
+  background:transparent;color:var(--vn-fg);
+  border:var(--line-1) solid var(--vn-accent);border-radius:2px;
+  min-height:44px;padding:10px 14px;cursor:pointer;
+  transition:transform var(--motion-fast) ease,opacity var(--motion-fast) ease;
+}
+[data-theme="velvet-night"] button.primary{background:var(--vn-panel);color:var(--vn-fg);border-color:var(--vn-accent)}
+[data-theme="velvet-night"] button:focus-visible{outline:var(--line-2) solid var(--vn-accent);outline-offset:2px}
+[data-theme="velvet-night"] .vn-corner{width:34px;height:34px;color:var(--vn-accent);pointer-events:none}
+[data-theme="velvet-night"] .vn-corners{display:flex;justify-content:space-between;margin-bottom:6px}
+[data-theme="velvet-night"] .vn-corners .vn-corner:last-child{transform:scaleX(-1)}
+/* 入場一次：只動 transform/opacity 與 stroke-dashoffset */
+[data-theme="velvet-night"].show{animation:vn-rise var(--motion-slow) ease both}
+[data-theme="velvet-night"].show .vn-corner path{stroke-dasharray:120;animation:vn-draw var(--motion-slow) ease both}
+@keyframes vn-rise{from{opacity:0;transform:translate(-50%,-48%)}to{opacity:1;transform:translate(-50%,-50%)}}
+@keyframes vn-draw{from{stroke-dashoffset:120}to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){
+  [data-theme="velvet-night"],[data-theme="velvet-night"] *,[data-theme="velvet-night"].show,[data-theme="velvet-night"].show .vn-corner path{animation:none!important;transition:none!important}
+}
+@media (max-width:360px){
+  [data-theme="velvet-night"]{padding:16px 14px}
+  [data-theme="velvet-night"] .vn-corner{width:26px;height:26px}
+}
+#casinoEnter[data-theme="velvet-night"]{color:var(--vn-fg);background:var(--vn-bg);border:var(--line-2) solid var(--vn-accent);border-radius:6px;box-shadow:none}
