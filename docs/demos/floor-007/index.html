@@ -3198,7 +3198,7 @@ async function bootShared() {
   const en = lang === 'en';
   try {
     const { launchLinkStartLogin } = await import(SHARED.linkStartLogin);
-    launchLinkStartLogin({ floorNumber: 7, floorTitle: en ? 'Eternal-Summer Casino & Monster Colosseum' : '常夏賭場與怪物鬥技場', allowCustomId: true, onComplete: ({ playerId }) => { document.body.classList.add('f007-entered'); setStatus(en ? `LINK START complete: ${playerId}` : `LINK START 完成：${playerId}`); } });
+    const loginDone = launchLinkStartLogin({ floorNumber: 7, floorTitle: en ? 'Eternal-Summer Casino & Monster Colosseum' : '常夏賭場與怪物鬥技場', allowCustomId: true, onComplete: ({ playerId }) => { document.body.classList.add('f007-entered'); setStatus(en ? `LINK START complete: ${playerId}` : `LINK START 完成：${playerId}`); } });
     // 本層入口 polish（不改共用模組）：ID 不預填 KIRITO 改 placeholder；
     // SKIP 明示為免登入進入（放大樣式見上方 CSS）。overlay 由共用模組同步掛上。
     const lsInput = document.querySelector('.sao-ls-overlay #sao-ls-id-input');
@@ -3208,6 +3208,17 @@ async function bootShared() {
     const lsSkip = document.querySelector('.sao-ls-overlay .sao-ls-skip');
     if (lsSkip) { lsSkip.textContent = en ? 'Enter without login SKIP ▸' : '免登入進入 SKIP ▸';
       lsSkip.setAttribute('aria-label', en ? 'Enter without login' : '免登入進入'); }
+    // 登入失敗涵蓋不只 import：Promise reject、overlay 未掛上、或 overlay
+    // 未完成就被移除（模組內部錯誤）都進場，不困住玩家；正常登入中不觸發。
+    const enterOnLoginFail = (err) => { if (document.body.classList.contains('f007-entered')) return;
+      document.body.classList.add('f007-entered'); console.warn('[floor-007] LINK START 失敗，本地模式進場', err);
+      setStatus(en ? 'Local draft mode: LINK START failed' : '本地草稿模式：LINK START 失敗'); };
+    loginDone?.catch?.(enterOnLoginFail);
+    const lsOverlay = document.querySelector('.sao-ls-overlay');
+    if (!lsOverlay) enterOnLoginFail(new Error('login overlay missing'));
+    else new MutationObserver((_, obs) => { if (!lsOverlay.isConnected) { obs.disconnect();
+      if (!document.body.classList.contains('f007-entered')) enterOnLoginFail(new Error('login overlay removed before complete')); } })
+      .observe(document.body, { childList: true });
   } catch (err) { document.body.classList.add('f007-entered'); console.warn('[floor-007] LINK START 未載入', err); setStatus(en ? 'Local draft mode: shared LINK START not loaded' : '本地草稿模式：共用 LINK START 未載入'); }
   try {
     const vfx = await import(SHARED.saoVfx);

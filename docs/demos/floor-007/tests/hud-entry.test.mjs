@@ -16,4 +16,8 @@ assert.match(html, /#interactPrompt,#guideArrow\{background:rgba\(8,28,42,\.92\)
 // 賠率可收合
 assert.match(html, /id="oddsToggle" aria-expanded="true" aria-controls="oddsBody"/);
 assert.match(html, /body\.odds-collapsed #odds \.odds-body\{display:none\}/);
+// 登入失敗涵蓋：import 以外 Promise reject／overlay 缺失／未完成被移除
+assert.match(html, /loginDone\?\.catch\?\.\(enterOnLoginFail\)/);
+assert.match(html, /login overlay missing/);
+assert.match(html, /login overlay removed before complete/);
 console.log('hud-entry tests pass');
