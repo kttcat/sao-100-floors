@@ -1,6 +1,7 @@
 // 第 7 層空間聲景（第三階段）：WebAudio PannerNode/HRTF＋材質腳步＋ogg 分區切歌。
 // 全部程序化合成（零外部音檔依賴）＋本地原創 ogg 增強層；任一環節失敗靜默降級，不阻擋場景。
 // 對接 audio.md：籠門鐵鏈四道音高辨位、海浪拍岸、觀眾歡呼／異常寂靜、主城→野外→鬥技場→Boss 切歌。
+import { createAssets } from '../../shared/assets/assets.js';
 
 const MUSIC = {
   town:  { file: 'floor-007-town-theme',    vol: .34 }, // 100 BPM G 大調
@@ -12,7 +13,8 @@ const MUSIC = {
 export function createSoundscape({ eco = false } = {}) {
   let ctx = null, master = null, noiseBuf = null, unlocked = false, muted = false;
   const loops = {};           // sea / crowd / wind：{ gain, base }
-  const tracks = {};          // zone -> HTMLAudioElement（ogg 增強層，載入失敗即缺席）
+  const tracks = {};          // zone -> { gain, src, vol }（ogg 增強層，載入失敗即缺席）
+  const assets = createAssets({ base: import.meta.url, manifest: './asset-manifest.json' });
   let zone = null, crowdLevel = .5, windLevel = .3, cheerBoost = 0;
   // Boss 三階段動態音軌最小實作（audio.md §4）：ogg 單一混音無 stem，
   // Phase 2 疊程序化鐵鏈打擊層，Phase 3 壓低底層曲並疊鼓與鈴鐺鏈（provisional）。
@@ -131,37 +133,35 @@ export function createSoundscape({ eco = false } = {}) {
   }
 
   // ---- ogg 分區切歌（交叉淡化；eco 或載入失敗靜默缺席）----
-  function trackFor(z) {
+  // S44：音檔走 createAssets bytes() + decodeAudioData，不用 blob: 網址。
+  // manifest 未登記（PR1 原檔保留）時 entry 為空，載入器照舊讀本地 audio/；
+  // 上傳登記後同一路徑自動改走資產倉鏡像＋快取，本地留作備援。
+  async function trackFor(z) {
     if (eco || tracks[z] === null) return null;
-    if (!tracks[z]) {
-      try {
-        const probe = document.createElement('audio');
-        if (!probe.canPlayType('audio/ogg; codecs="vorbis"')) { console.warn('[floor-007] 此瀏覽器不支援 ogg，音樂缺席（m4a 未產出）'); tracks[z] = null; return null; }
-        const a = new Audio('./audio/' + MUSIC[z].file + '.ogg'); // Pages 只發布 docs/，音檔隨 Demo 出貨
-        a.loop = true; a.preload = 'auto'; a.volume = 0;
-        a.addEventListener('error', () => { console.warn('[floor-007] 音檔載入失敗', a.src); tracks[z] = null; }, { once: true });
-        tracks[z] = a;
-      } catch (err) { console.warn('[floor-007] 音檔建立失敗', err); tracks[z] = null; return null; }
-    }
+    if (tracks[z]) return tracks[z];
+    try {
+      const bytes = await assets.bytes('audio/' + MUSIC[z].file + '.ogg');
+      const buffer = await ctx.decodeAudioData(bytes);
+      const gain = ctx.createGain(); gain.gain.value = 0; gain.connect(master);
+      const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true; src.connect(gain); src.start();
+      tracks[z] = { gain, src, vol: 0 };
+    } catch (err) { console.warn('[floor-007] 音檔載入失敗', MUSIC[z].file, err); tracks[z] = null; return null; }
     return tracks[z];
   }
   function setZone(next) {
     if (next === zone || !MUSIC[next]) return;
     const prev = zone; zone = next;
     if (!unlocked || muted) return;
-    const fade = (a, to, done) => {
-      if (!a) return done?.();
-      const from = a.volume, t0 = performance.now();
-      const step = () => {
-        const f = Math.min(1, (performance.now() - t0) / 1400);
-        try { a.volume = from + (to - from) * f; } catch { /* 降級 */ }
-        if (f < 1) requestAnimationFrame(step); else done?.();
-      };
-      step();
+    const fade = (t, to) => {
+      if (!t) return;
+      t.vol = to;
+      try { t.gain.gain.setTargetAtTime(to, ctx.currentTime, .45); } catch { /* 降級 */ }
     };
-    const cur = trackFor(next);
-    if (cur) { cur.play().catch(() => { tracks[next] = null; }); fade(cur, next === 'boss' ? BOSS_PHASE_MIX[bossPhase].vol : MUSIC[next].vol); }
-    if (prev && tracks[prev]) fade(tracks[prev], 0, () => { try { tracks[prev].pause(); } catch { /* 同上 */ } });
+    trackFor(next).then(cur => {
+      if (zone !== next || muted) return; // 載入期間已切走／靜音，不補播
+      fade(cur, next === 'boss' ? BOSS_PHASE_MIX[bossPhase].vol : MUSIC[next].vol);
+    });
+    if (prev && tracks[prev]) fade(tracks[prev], 0);
   }
 
   return {
@@ -177,7 +177,7 @@ export function createSoundscape({ eco = false } = {}) {
     setMuted(m) {
       muted = m;
       if (master) master.gain.value = m ? 0 : .9;
-      Object.values(tracks).forEach(a => { if (a) a.muted = m; });
+      Object.values(tracks).forEach(t => { if (t) t.gain.gain.value = m ? 0 : t.vol; });
       if (!m && unlocked && zone) { const z = zone; zone = null; setZone(z); }
     },
     setZone,
@@ -186,7 +186,7 @@ export function createSoundscape({ eco = false } = {}) {
       const next = Math.min(3, Math.max(1, p | 0));
       if (next === bossPhase) return bossPhase;
       bossPhase = next; bossLayerTimer = 0;
-      if (zone === 'boss' && tracks.boss) { try { tracks.boss.volume = BOSS_PHASE_MIX[bossPhase].vol; } catch { /* 降級 */ } }
+      if (zone === 'boss' && tracks.boss && !muted) { tracks.boss.vol = BOSS_PHASE_MIX[bossPhase].vol; try { tracks.boss.gain.gain.setTargetAtTime(tracks.boss.vol, ctx.currentTime, .45); } catch { /* 降級 */ } }
       return bossPhase;
     },
     get bossPhase() { return bossPhase; },
