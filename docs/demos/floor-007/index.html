@@ -1777,8 +1777,14 @@ function applySkyTime(mode, opts = {}) {
   const p = SKY_TIMES[key]; if (!p) return;
   state.skyTime = mode; state.night = p.night; state.skySunFactor = p.sunFactor;
   scene.background.set(p.bg); scene.fog.color.set(p.fog); if (clipBase) clipBase.material.color.copy(scene.fog.color); distant.setHaze(scene.fog.color); // 遠景霾色跟天空時間
-  // V1 ?fog=uni：海面往霧色靠，地平線單一色源；無旗標不變。共用天空 preset 與烘焙霾色未收斂（記錄）。
-  if (new URLSearchParams(location.search).get('fog') === 'uni' && seaFx?.sea?.material?.color) { const m = seaFx.sea.material; m.userData.seaBaseColor ??= m.color.clone(); m.color.copy(m.userData.seaBaseColor).lerp(scene.fog.color, .35); } // 絕對計算：原色存一次，live 每分鐘重套不累積
+  // V1 ?fog=uni：天空背景／霧／海面單一色源；無旗標逐字現行。
+  // 舊版只 lerp mat.sea.color，但海面 shader 以水深色階覆寫 diffuseColor、材質色只剩亮度係數，
+  // 色相根本進不去（2026-12-30 同機位實測無感根因）；改走 sea shader uniform，離岸越遠越靠霧色。
+  if (new URLSearchParams(location.search).get('fog') === 'uni') {
+    scene.background.copy(scene.fog.color); // 地平線與霧同色，不再 bg/fog 兩色
+    scene.fog.near = 110; scene.fog.far = 380; // 空氣透視提前進場（現行 150/420），遠景三層分離
+    seaFx.setFogUni?.(scene.fog.color, .45);
+  } else { scene.fog.near = 150; scene.fog.far = 420; seaFx.setFogUni?.(scene.fog.color, 0); }
   state.skySunOffset = p.sunPos; sun.position.set(sun.target.position.x + p.sunPos[0], sun.target.position.y + p.sunPos[1], sun.target.position.z + p.sunPos[2]); sun.color.set(p.sunColor);
   applySunIntensity();
   spot.intensity = p.spot;
@@ -1789,9 +1795,22 @@ function applySkyTime(mode, opts = {}) {
   lighting.setNight(p.night);
   renderer.shadowMap.needsUpdate = true;
   skyFx.setNight(p.skyMix);
+  skyFx.setDusk?.(key === 'golden' ? 1 : 0); // fallback 漸層天空黃昏帶（共用天空未載入時也不黑夜）
   terrainFx.setNight(p.night);
   applyEnvIntensity(p.env);
-  if (sharedSky.ready) { if (mode === 'live') sharedSky.clock.sync(); else sharedSky.clock.setHours?.(p.hour); }
+  if (sharedSky.ready) {
+    if (mode === 'live') sharedSky.clock.sync();
+    else if (key === 'golden') {
+      // 常夏層黃昏鎖夏至日期：共用天空照真實日期算太陽位置，冬季 17.8 時太陽早已落下，
+      // 只 setHours 會得到星空黑夜配暖地面（2026-12-30 實測）。鎖 6/21 同時刻才是 golden hour。
+      const y = new Date().getFullYear();
+      sharedSky.clock.setDate?.(y, 6, 21); sharedSky.clock.setHours?.(p.hour);
+    } else {
+      const now = new Date(); // 其餘時段還原今日日期，避免黃昏夏至殘留到夜晚月相
+      sharedSky.clock.setDate?.(now.getFullYear(), now.getMonth() + 1, now.getDate());
+      sharedSky.clock.setHours?.(p.hour);
+    }
+  }
   document.querySelectorAll('[data-sky-time]').forEach(b => {
     const on = b.dataset.skyTime === mode;
     b.style.background = on ? '#d9b45b' : '#10201c'; b.style.color = on ? '#10201c' : '#fff8e6';
