@@ -13,7 +13,8 @@
 // （生物庫）。故沿用本層程序化 paper() 等價實作（同 second-city.js），
 // instanced 合批、calls 增量小。碰撞為座標式 OBB（index 讀 TRIBULA_COLLIDERS）。
 
-import { curveRoad } from './second-city.js'; // 曲線路心單一實作（單向依賴，無循環）
+import { addGroundDetail } from './ground-detail.js';
+import { curveRoad } from './road-curve.js'; // 曲線路心單一實作（單向依賴，無循環）
 
 export const TRIBULA = { name: 'Tribula', name_zh: '特里布拉', center: [-107, -98], rx: 29, rz: 23.5 };
 // 之字山路：主城西北外環 → 村口。折返彎圓弧化、路段帶緩彎，全程曲線；
@@ -195,7 +196,7 @@ export function buildTribula(THREE, scene, { eco = false, mainHeightAt = null } 
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const terrain = new THREE.Mesh(geo, paper(THREE, 0xffffff, { vertexColors: true }));
+    const terrain = new THREE.Mesh(geo, addGroundDetail(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96 })));
     terrain.receiveShadow = true; terrain.name = 'tribula-terrain'; group.add(terrain);
   }
 

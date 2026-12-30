@@ -307,29 +307,34 @@ export function buildPalms(THREE, mat, mesh, scene) {
 }
 
 // 海面：分段波浪頂點＋波光貼圖捲動＋岸邊白浪＋閃光點。
-export function buildSea(THREE, mat, mesh, scene) {
-  const geo = new THREE.PlaneGeometry(440, 190, 72, 28);
+// 海面範圍（世界座標）：南岸、河口、山城岬角與東港灣同一片海
+export const SEA_RECT = { x0: -480, z0: 60, w: 960, d: 420 };
+export function buildSea(THREE, mat, mesh, scene, { depthMap }) {
+  const R = SEA_RECT, cz = R.z0 + R.d / 2;
+  const geo = new THREE.PlaneGeometry(R.w, R.d, 150, 66);
   geo.rotateX(-Math.PI / 2);
+  { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * R.w / 440, uv.getY(i) * R.d / 190); } // 貼圖密度維持原尺度
   // GPU 海面：vertex shader 位移＋解析法線，CPU 不再逐幀改 2,117 頂點與 computeVertexNormals。
-  const seaUniforms = { uSeaTime: { value: 0 } };
+  const seaUniforms = { uSeaTime: { value: 0 }, uSeaDepth: { value: depthMap } };
+  // 水深取自地形高度烘出的貼圖：離岸多遠、水有多深、浪在哪裡破，都由海底地形決定
+  const DEPTH_FN = `uniform sampler2D uSeaDepth;\nfloat seaDepth(vec2 p) { float v = texture2D(uSeaDepth, vec2((p.x - (${R.x0.toFixed(1)})) / ${R.w.toFixed(1)}, (p.y - ${R.z0.toFixed(1)}) / ${R.d.toFixed(1)})).r * 2.00787 - 1.00787; return sign(v) * v * v * 9.0; }`;
   const prevSeaCompile = mat.sea.onBeforeCompile;
   mat.sea.onBeforeCompile = (shader) => {
     if (prevSeaCompile) prevSeaCompile(shader); // 保留風化 shader，不覆蓋
-    shader.uniforms.uSeaTime = seaUniforms.uSeaTime;
+    shader.uniforms.uSeaTime = seaUniforms.uSeaTime; shader.uniforms.uSeaDepth = seaUniforms.uSeaDepth;
     shader.vertexShader = shader.vertexShader.replace('#include <common>',
       '#include <common>\nvarying vec3 vSeaWorld;')
       .replace('#include <worldpos_vertex>',
       '#include <worldpos_vertex>\nvSeaWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uSeaTime;\nvarying vec3 vSeaWorld;')
+      .replace('#include <common>', `#include <common>\nuniform float uSeaTime;\nvarying vec3 vSeaWorld;\n${DEPTH_FN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float shoreD = vSeaWorld.z - 72.0;
-        // 水深色階：離岸距離換算緩坡水深，Beer-Lambert 吸收
-        // exp(-k·d) 把淺灘綠松石漸層到深海鈷藍，不用硬色帶。
-        float depthM = max(shoreD, 0.0) * 0.14;
-        float absorb = 1.0 - exp(-depthM * 0.55);
+        float depthM = max(seaDepth(vSeaWorld.xz), 0.0);
+        float shoreD = depthM / 0.085;                 // 換回離岸距離（海床平均坡 8.5%）
+        // Beer-Lambert 吸收：exp(-k·d)，淺灘透沙、綠松石漸深到鈷藍，不用硬色帶
+        float absorb = 1.0 - exp(-depthM * 0.62);
         float seaLum = dot(diffuseColor.rgb, vec3(0.333));
-        vec3 shallowCol = vec3(0.16, 0.62, 0.60);
+        vec3 shallowCol = mix(vec3(0.60, 0.72, 0.58), vec3(0.14, 0.58, 0.58), smoothstep(0.05, 0.9, depthM));
         vec3 deepCol = vec3(0.01, 0.16, 0.34);
         diffuseColor.rgb = mix(shallowCol, deepCol, absorb) * (0.55 + 0.9 * seaLum);
         // 淺灘焦散：三道正弦干涉，吸收越強（越深）越淡，
@@ -340,28 +345,26 @@ export function buildSea(THREE, mat, mesh, scene) {
         caustic = pow(max(caustic / 3.0, 0.0), 3.0);
         diffuseColor.rgb += caustic * (1.0 - absorb) * vec3(0.35, 0.42, 0.40);
         // 動態泡沫：依海岸距離 shore 產生波紋帶，取代長方形白浪條。
-        float foamBand = smoothstep(26.0, 2.0, shoreD) * smoothstep(-4.0, 3.0, shoreD);
-        float foamWave = .5 + .5 * sin(shoreD * 1.35 - uSeaTime * 1.7 + sin(vSeaWorld.x * .23) * 2.2);
+        float foamBand = smoothstep(24.0, 2.0, shoreD) * 0.75;
+        float foamWave = .5 + .5 * sin(shoreD * 0.95 + uSeaTime * 1.15 + sin(vSeaWorld.x * .11 + vSeaWorld.z * .07) * 2.4);
         float foam = foamBand * smoothstep(.62, .95, foamWave);
         // 岸緣蕾絲泡沫：貼著護岸石階（shoreD≈0）的呼吸白邊＋第二道碎浪，隨時間漲退淡出。
-        float lace = smoothstep(3.2, .4, abs(shoreD - 1.1 - sin(uSeaTime * .9 + vSeaWorld.x * .05) * .8));
+        float lace = smoothstep(3.2, .4, abs(shoreD - 1.1 - sin(uSeaTime * .9 + (vSeaWorld.x + vSeaWorld.z) * .05) * .8));
         float laceBreak = .55 + .45 * sin(vSeaWorld.x * .9 + sin(vSeaWorld.x * .21) * 3.0 - uSeaTime * 1.3);
         foam = max(foam, lace * laceBreak * .8);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.98, 1.0, 1.0), foam * .75);`);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uSeaTime;')
+      .replace('#include <common>', `#include <common>\nuniform float uSeaTime;\n${DEPTH_FN}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        float shoreN = clamp((165.0 + position.z - 78.0) / 27.0, 0.0, 1.0);
-        float fadeN = shoreN * shoreN * (3.0 - 2.0 * shoreN);
+        float fadeN = smoothstep(0.4, 3.2, seaDepth(vec2(position.x, position.z + ${cz.toFixed(1)})));
         float dhx = cos(position.x * .11 + uSeaTime * 1.15) * .0176 * fadeN;
         float dhz = -sin(position.z * .17 + uSeaTime * .8) * .0221 * fadeN;
         objectNormal = normalize(vec3(-dhx, 1.0, -dhz));`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        float shore = clamp((165.0 + position.z - 78.0) / 27.0, 0.0, 1.0);
-        float fade = shore * shore * (3.0 - 2.0 * shore);
+        float fade = smoothstep(0.4, 3.2, seaDepth(vec2(position.x, position.z + ${cz.toFixed(1)}))); // 近岸浪高隨水深收小
         transformed.y += (sin(position.x * .11 + uSeaTime * 1.15) * .16 + cos(position.z * .17 + uSeaTime * .8) * .13) * fade;`);
   };
-  mat.sea.customProgramCacheKey = () => 'floor007-sea-gpu-v2-depth-caustics';
+  mat.sea.customProgramCacheKey = () => 'floor007-sea-gpu-v3-baked-depth';
   // 岸邊濕沙帶：地面圓盤南向岸緣（r 84→96）壓暗並降低粗糙度，
   // 與海面泡沫線同一岸線敘事；同一 wet 係數同時驅動顏色與反射。
   if (mat.beach) {
@@ -387,7 +390,7 @@ export function buildSea(THREE, mat, mesh, scene) {
     mat.beach.customProgramCacheKey = () => 'floor007-beach-wetsand-v1';
     mat.beach.needsUpdate = true;
   }
-  const sea = mesh(geo, mat.sea, 0, -0.38, 165); // 北緣z=70對齊護岸/泡沫shore=72不南移（南移171會留3m缺口）；降至-0.38，浪峰約-0.09不穿沙面-0.08
+  const sea = mesh(geo, mat.sea, R.x0 + R.w / 2, -0.38, cz); // 全層同一海面 -0.38；浪峰約 -0.09，不穿沙面 -0.08
   sea.castShadow = false;
   const foam = []; // 白浪改走海面 shader 動態泡沫，不再用長方形 Plane 條。
   const sparkleGeo = new THREE.BufferGeometry();

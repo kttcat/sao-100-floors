@@ -14,7 +14,10 @@
 // 皆展示級 PBR，單件吃掉手機預算大半；creature-library ACL 為生物庫，
 // 無建築。沿用本層程序化 paper() 等價實作，instanced 合批。
 
-import { curveRoad, city2RoadInfo } from './second-city.js'; // 曲線路心單一實作（單向依賴）
+import { curveRoad } from './road-curve.js'; // 曲線路心單一實作
+import { eastRoadInfo } from './east-plain.js';
+import { addGroundDetail } from './ground-detail.js';
+import { groundTint } from './ground-tint.js';
 
 export const WAYSTATION = { name: 'Mountain Waystation', name_zh: '山路驛站', center: [128, -118], plazaY: 1.5 };
 // 支路控制點：起點落在之字山路曲線路心（133.2,-85.1，路面 y5.9），
@@ -66,7 +69,7 @@ function stationBase(x, z) {
 export const WAYSTATION_PATCH = { x0: 88, x1: 168, z0: -148, z1: -76 };
 export function waystationMaskAt(x, z) {
   const m = Math.max(1 - smoothstep(0.92, 1.3, ellipseE(x, z)), 1 - smoothstep(6, 13, waystationBranchInfo(x, z).d));
-  return m > 0 ? m * smoothstep(3, 8, city2RoadInfo(x, z).d) : 0; // 主山路優先：驛站漸變層不把路面往下拉
+  return m > 0 ? m * smoothstep(3, 8, eastRoadInfo(x, z).d) : 0; // 主山路優先：驛站漸變層不把路面往下拉
 }
 export function waystationHeightAt(x, z, mainH = null) {
   const branch = waystationBranchInfo(x, z);
@@ -107,12 +110,12 @@ export const DISCOVERY_POINTS = [
     text_en: '📦 Salt, rope and lamp oil, each tagged: Lectio, Volupta — and one small packet of salt marked only "Tribula, graveyard". The keeper says someone collects it every month; no one has ever seen who.' },
   { id: 'waystation-sign', kind: 'sign', x: WAYSTATION_SIGN.x, z: WAYSTATION_SIGN.z, r: 3.4,
     label_zh: '🪧 讀驛站路牌', label_en: '🪧 Read the waystation signpost',
-    text_zh: '🪧 路牌三面：東北之字山路往萊克西奧主城，西南回沃爾普塔賭場，北面屋後有一條小徑——牌子背面用炭筆補了一行：「觀景點，傍晚最好。西北的村子，夜裡不要去。」',
-    text_en: '🪧 Three faces: northeast switchback to Lectio, southwest back to Volupta casino, and a path behind the house to the north. On the back, in charcoal: "Viewpoint, best at dusk. The northwest village — do not go at night."' },
+    text_zh: '🪧 路牌三面：東面過石橋往萊克西奧，西南回沃爾普塔賭場，北面屋後有一條小徑——牌子背面用炭筆補了一行：「觀景點，傍晚最好。西北的村子，夜裡不要去。」',
+    text_en: '🪧 Three faces: east over the stone bridge to Lectio, southwest back to Volupta casino, and a path behind the house to the north. On the back, in charcoal: "Viewpoint, best at dusk. The northwest village — do not go at night."' },
   { id: 'waystation-viewpoint', kind: 'viewpoint', x: WAYSTATION_VIEWPOINT.x, z: WAYSTATION_VIEWPOINT.z + 2.2, r: 3.6,
     label_zh: '🔭 隱藏觀景點：遠望兩城', label_en: '🔭 Hidden viewpoint: Two cities',
-    text_zh: '🔭 屋後的橄欖林間藏著一張長椅。往東北看得見萊克西奧的台地與之字山路，往西南是沃爾普塔的藍圓頂，往西北——特里布拉教堂的鐘塔只剩一個小小的剪影。長椅扶手上刻著七道痕。',
-    text_en: '🔭 A bench hides among the olives behind the house. Northeast: Lectio\'s terraces and the switchback. Southwest: Volupta\'s blue dome. Northwest — Tribula\'s church tower, a small silhouette. Seven notches are carved into the armrest.' },
+    text_zh: '🔭 屋後的橄欖林間藏著一張長椅。往東看得見河、石橋和萊克西奧的鐘塔，往西南是沃爾普塔的藍圓頂，往西北——特里布拉教堂的鐘塔只剩一個小小的剪影。長椅扶手上刻著七道痕。',
+    text_en: '🔭 A bench hides among the olives behind the house. East: the river, the stone bridge and Lectio\'s bell tower. Southwest: Volupta\'s blue dome. Northwest — Tribula\'s church tower, a small silhouette. Seven notches are carved into the armrest.' },
   { id: 'bone-plain', kind: 'bone', x: BONE_PLAIN.x, z: BONE_PLAIN.z, r: 4.2,
     label_zh: '🦴 調查骸骨草原', label_en: '🦴 Investigate the bone plain',
     text_zh: '🦴 迷宮塔前的巨型獸骨，肋骨拱成一排門框。頭骨眼窩裡放著一小包鹽，和驛站補給棚裡那包一模一樣——有人把往特里布拉的鹽，先放在這裡。',
@@ -189,7 +192,7 @@ export function buildWaystation(THREE, scene, { eco = false, mainHeightAt = null
     const colors = new Float32Array(pos.count * 3);
     const C = (hex) => new THREE.Color(hex);
     const dryGrass = C(0xbdb37e), olive = C(0x8fa05e), lush = C(0x6f9152),
-      earth = C(0xa3906f), dust = C(0xd6c49c), c = new THREE.Color();
+      earth = C(0xa3906f), dust = C(0xd6c49c), c = new THREE.Color(), outer = new THREE.Color(), tint = groundTint(THREE);
     const hash2 = (ix, iz) => { const v = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453; return v - Math.floor(v); };
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + (X0 + X1) / 2, z = pos.getZ(i) + (Z0 + Z1) / 2;
@@ -203,11 +206,12 @@ export function buildWaystation(THREE, scene, { eco = false, mainHeightAt = null
       const pd = Math.min(waystationBranchInfo(x, z).d,
         Math.max(0, Math.hypot(x - 128, z + 108) - 7));
       if (pd < 4.6) c.lerp(dust, (1 - smoothstep(1.9, 4.6, pd)) * 0.62);
+      c.lerp(tint(outer, x, z, h), 1 - waystationMaskAt(x, z)); // 遮罩外用平原底色，面片邊緣不留直線
       colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const terrain = new THREE.Mesh(geo, paper(THREE, 0xffffff, { vertexColors: true }));
+    const terrain = new THREE.Mesh(geo, addGroundDetail(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96 })));
     terrain.receiveShadow = true; terrain.name = 'waystation-terrain'; group.add(terrain);
   }
 

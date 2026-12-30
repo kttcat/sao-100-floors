@@ -4,8 +4,10 @@
 // 可玩核心區（競技場／廣場／賭場台地）由沉積場壓平，不動玩法與碰撞假設。
 
 export const TERRAIN_SEED = 'f007-aegean01';
-import { city2RoadInfo } from './second-city.js'; // 之字路廊切山/避散佈（單向依賴，無循環）
+import { eastRoadInfo } from './east-plain.js'; // 平原路／濱海路切山、避散佈（單向依賴，無循環）
 import { tribulaPathInfo } from './tribula.js';
+import { addGroundDetail } from './ground-detail.js';
+import { groundTint } from './ground-tint.js';
 import { waystationBranchInfo } from './waystation.js'; // 驛站支路切山/避散佈
 
 // P0 必填控制欄位（寫死數字）
@@ -231,7 +233,7 @@ export function createTerrainField(seed = TERRAIN_SEED) {
     // 坡面層次：中坡梯田台階（等高量化部分混合）與岩屑裙（等高帶噪聲沉積）
     const terraceBand = smoothstep(2.5, 5, h) * smoothstep(20, 13, h) * (1 - deposition)
       * smoothstep(0.25, 0.7, mask);
-    const terraceStep = Math.round(h / 2.3) * 2.3;
+    const stepN = Math.floor(h / 2.3), terraceStep = (stepN + smoothstep(.28, .72, h / 2.3 - stepN)) * 2.3; // 台階改陡坡過渡：四捨五入會讓高度瞬間跳 1m
     h = lerp(h, terraceStep, terraceBand * 0.42);
     const talusBand = Math.exp(-(((h - 4.5) / 3.2) ** 2)) * (1 - deposition) * mask;
     const talus = talusBand * (0.35 + 0.65 * fbm(x * 0.07 + 23, z * 0.07, 3));
@@ -257,9 +259,10 @@ export function createTerrainField(seed = TERRAIN_SEED) {
     // 6) 步行路廊切山：之字山路（往 Lectio）與西北山路（往 Tribula）穿過
     // 山環，路心壓到路面高、兩側漸入山體作切坡（舊版路口被 18m 山體埋住，
     // 步行通道中斷）。只切路廊，不動核心台地與景觀山體。
-    for (const info of [city2RoadInfo(x, z), tribulaPathInfo(x, z), waystationBranchInfo(x, z)]) {
-      if (info.d >= 11) continue;
-      const w = 1 - smoothstep(3.4, 11, info.d);
+    for (const info of [eastRoadInfo(x, z), tribulaPathInfo(x, z), waystationBranchInfo(x, z)]) {
+      const outer = info.blend ?? 11; // 濱海路切的是岬角，開口放寬成緩坡
+      if (info.d >= outer) continue;
+      const w = 1 - smoothstep(3.4, outer, info.d);
       h = lerp(h, info.y, w);
       deposition = Math.max(deposition, w * 0.8);
     }
@@ -283,7 +286,7 @@ export function createTerrainField(seed = TERRAIN_SEED) {
 // ---- Three.js 建構（scatter 全 InstancedMesh）----
 // surfaceAt：本面片頂點高；groundAt：散佈物落地高（皆由 world-height.js 提供，未傳則用主地形）。
 // 取樣與篩選仍讀主地形場，種子序列與散佈位置不變，只改落地高度。
-export function buildTerrain(THREE, scene, { eco = false, debugField = null, surfaceAt = null, groundAt = null } = {}) {
+export function buildTerrain(THREE, scene, { eco = false, debugField = null, surfaceAt = null, groundAt = null, rimNormals = null } = {}) {
   const field = createTerrainField(TERRAIN_SEED);
   const grounded = (x, z, f) => (groundAt ? { ...f, height: groundAt(x, z, f.height) } : f);
   const group = new THREE.Group();
@@ -300,6 +303,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
     scrub = new THREE.Color(0x6f7f4a), rock = new THREE.Color(0x9a8f7d), pale = new THREE.Color(0xd8cdb4),
     wetSand = new THREE.Color(0x8a7350), beachC = new THREE.Color(0xe8d9b0), under = new THREE.Color(0x7d9a8e);
 
+  const tint = groundTint(THREE), outer = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     const f = field.fieldsAt(x, z);
@@ -330,11 +334,16 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
       }
       if (f.deposition > 0.5) c.lerp(new THREE.Color(0xc9bda3), f.deposition * 0.85);
     }
+    if (surfaceAt && !debugField) { // 被平原接手的外圍改用平原底色：原本照主島舊高度上色，抬高後的草地會是海底色
+      const r = Math.hypot(x, z), k = r > 112 ? Math.max(smoothstep(.1, .8, pos.getY(i) - f.height), smoothstep(112, 130, x),
+        smoothstep(1.2, .3, f.height) * smoothstep(-4, -1, pos.getY(i)) * smoothstep(124, 136, r), smoothstep(128, 144, -z) * smoothstep(80, 96, x)) * smoothstep(112, 124, r) : 0;
+      if (k > 0) c.lerp(tint(outer, x, z, pos.getY(i)), k);
+    }
     colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.setAttribute('aMoisture', new THREE.BufferAttribute(moistureAttr, 1));
-  geo.computeVertexNormals();
+  geo.computeVertexNormals(); rimNormals?.(geo, 'main');
 
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
   terrainMat.onBeforeCompile = (shader) => {
@@ -347,6 +356,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
         '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, clamp(vMoisture - 0.2, 0.0, 0.8));');
   };
   terrainMat.customProgramCacheKey = () => 'floor007-terrain-wet-v1';
+  addGroundDetail(THREE, terrainMat); // 與平原、山城共用地表細節
   const terrainMesh = new THREE.Mesh(geo, terrainMat);
   terrainMesh.receiveShadow = true;
   terrainMesh.name = 'terrainMesh';
@@ -357,6 +367,9 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
   const dummy = new THREE.Object3D();
   const scatterStats = {};
 
+  // 東部平原與海邊由 east-scenery.js 佈置；這裡只留主島範圍，也不壓到道路。
+  // 先照原序抽樣再過濾，主島上的既有物件位置不變。
+  const onMain = (p) => !groundAt || ((Math.hypot(p.x, p.z) < 118 || p.x < 84) && eastRoadInfo(p.x, p.z).d > 4.4);
   function sample(count, accept) {
     const pts = [];
     let guard = count * 60;
@@ -366,13 +379,13 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
       const slope = field.slopeAt(x, z);
       if (accept(x, z, f, slope)) pts.push({ x, z, f: grounded(x, z, f), slope, rot: rng() * Math.PI * 2, s: 0.75 + rng() * 0.7 });
     }
-    return pts;
+    return pts.filter(onMain);
   }
 
   // 橄欖樹：緩坡近水密、陡坡稀；核心台地外
   const treePts = sample(eco ? 80 : 150, (x, z, f, slope) =>
     f.height > 0.6 && f.height < 20 && slope < 0.5 && f.deposition < 0.25
-    && Math.hypot(x, z) > 78 && city2RoadInfo(x, z).d > 5.2 && tribulaPathInfo(x, z).d > 4.6 && waystationBranchInfo(x, z).d > 4.6
+    && Math.hypot(x, z) > 78 && eastRoadInfo(x, z).d > 5.2 && tribulaPathInfo(x, z).d > 4.6 && waystationBranchInfo(x, z).d > 4.6
     && rng() < 0.25 + f.moisture); // scatter 避步行路廊，樹不落路面
   const trunkIM = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.16, 0.3, 1.7, 6),
@@ -397,7 +410,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
   rng = seededRng(TERRAIN_SEED + ':scatter-rocks');
   const rockPts = sample(eco ? 110 : 200, (x, z, f, slope) =>
     f.height > -0.2 && f.deposition < 0.2 && Math.hypot(x, z) > 74
-    && city2RoadInfo(x, z).d > 4.6 && tribulaPathInfo(x, z).d > 4.2 && waystationBranchInfo(x, z).d > 4.2
+    && eastRoadInfo(x, z).d > 4.6 && tribulaPathInfo(x, z).d > 4.2 && waystationBranchInfo(x, z).d > 4.2
     && rng() < 0.15 + f.ridge * 0.7 + slope * 0.4); // 岩石避路廊，護石另在路緣
   const rockIM = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(0.9, 0),
@@ -934,7 +947,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
       const slope = field.slopeAt(x, z);
       if (accept(x, z, f, slope)) pts.push({ x, z, f: grounded(x, z, f), slope, rot: vegRng() * Math.PI * 2, s: 0.75 + vegRng() * 0.7 });
     }
-    return pts;
+    return pts.filter(onMain);
   };
   const vegStats = {};
 
@@ -1083,7 +1096,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
       const slope = field.slopeAt(x, z);
       if (accept(x, z, f, slope)) pts.push({ x, z, f: grounded(x, z, f), slope, rot: fillRng() * Math.PI * 2, s: 0.7 + fillRng() * 0.9 });
     }
-    return pts;
+    return pts.filter(onMain);
   };
   const fillScale = eco ? 0.55 : 1;
   const fillCount = (n) => Math.round(n * fillScale);
@@ -1101,7 +1114,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
   const patchGeo = new THREE.CircleGeometry(1, 7);
   patchGeo.rotateX(-Math.PI / 2);
   makeIM(patchGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }),
-    patchPts.map((p) => ({
+    patchPts.filter((p) => eastRoadInfo(p.x, p.z).d > 6.4).map((p) => ({
       x: p.x, y: Math.max(p.f.height, -0.1) + 0.045, z: p.z, rot: p.rot,
       sx: 1.7 * p.s + 0.8, sy: 1, sz: 1.35 * p.s + 0.6,
       color: new THREE.Color().setHSL(

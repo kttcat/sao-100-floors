@@ -583,11 +583,8 @@ export function buildAegeanBackdrop(THREE, scene, { eco = false, heightAt = null
   // 東北舊遠景聚落（中央藍圓頂＋14 棟藍頂白屋）已轉化為山路驛站
   // 生活功能區（waystation.js：主屋休息／水井／補給棚／路牌／探索），
   // 背景圓屋全數移除、改非建築景觀，此處不再建遠景屋群。
-  // 草原丘陵遠景（北／西綠帶，補 biome 草原層次）
-  for (const [x, z, r, h] of [[-40, -185, 70, 16], [70, -180, 80, 13], [-185, 30, 65, 14], [185, -40, 60, 11]]) {
-    const hill = add(new THREE.SphereGeometry(r, 18, 10), green, x, -r + h, z);
-    hill.scale.y = .5;
-  }
+  // 舊「草原丘陵」四顆壓扁球體因球心算錯，頂面一直低於地面，從未出現在畫面；
+  // 地貌改由 distant.js 裙邊與山脊負責，此處移除。
   // 遠景連接線（map.yaml provisional，視覺引導、零碰撞）：西往迷宮塔、東北往萊克西奧。
   // 舊版整條 y≈0 平面，東線被脊線埋深達 30m（2026-12-15 Node 實測）；
   // 改分段薄板逐段讀 heightAt 貼地（含俯仰），兩層（路緣＋路面）各 1 個 InstancedMesh。
