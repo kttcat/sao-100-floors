@@ -33,25 +33,34 @@ export function offsetRoute(road, offset = ROAD_TRIAL.offsetMeters) {
   });
 }
 
-// offset 後彎內側點距壓縮、y 逐點照舊會出坡度尖峰；按弧長重取樣，
-// y 以舊路累計長度比例插值，坡度回到舊路量級。
+// offset 後彎內側點距壓縮；按弧長重取樣，y 以舊路弧長比例插值
+// （舊版 y 按點 index 取整＋末端短距段，坡度尖峰 16.0%；弧長插值後
+// 回到舊路量級 ≤9.6%，實測見交付量測。y 平滑反而抬高尖峰，不用。）
 export function resampleRoute(pts, old, step = 3.2) {
-  const cum = [0];
+  const cum = [0], ocum = [0];
   for (let i = 1; i < pts.length; i++)
     cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  const total = cum[cum.length - 1], out = [];
+  for (let i = 1; i < old.length; i++)
+    ocum.push(ocum[i - 1] + Math.hypot(old[i][0] - old[i - 1][0], old[i][1] - old[i - 1][1]));
+  const total = cum[cum.length - 1], ototal = ocum[ocum.length - 1], out = [];
+  const yAt = (f) => {
+    const s = f * ototal;
+    let i = 1; while (i < ocum.length - 1 && ocum[i] < s) i++;
+    const t = (s - ocum[i - 1]) / Math.max(1e-6, ocum[i] - ocum[i - 1]);
+    return old[i - 1][2] + (old[i][2] - old[i - 1][2]) * t;
+  };
   for (let s = 0; s <= total; s += step) {
     let i = 1; while (i < cum.length - 1 && cum[i] < s) i++;
     const t = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
-    const f = s / total, oy = old[Math.min(old.length - 1, Math.round(f * (old.length - 1)))][2];
     out.push([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t,
-              pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t, oy]);
+              pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t, yAt(s / total)]);
   }
-  out.push(pts[pts.length - 1]);
-  // y 五點平滑消坡度尖峰（端點不動）。
-  return out.map((p, i) => i === 0 || i === out.length - 1 ? p :
-    [p[0], p[1], out.slice(Math.max(0, i - 2), i + 3).reduce((a, q) => a + q[2], 0) /
-      out.slice(Math.max(0, i - 2), i + 3).length]);
+  // 末端與終點過近時併入終點，避免短距段坡度尖峰。
+  const end = pts[pts.length - 1], last = out[out.length - 1];
+  if (Math.hypot(end[0] - last[0], end[1] - last[1]) > step / 2)
+    out.push([end[0], end[1], yAt(1)]);
+  else out[out.length - 1] = [end[0], end[1], yAt(1)];
+  return out;
 }
 
 export function routeStats(road) {
@@ -82,8 +91,9 @@ function makeSign(THREE, text, color) {
   g.strokeStyle = color; g.lineWidth = 6; g.strokeRect(4, 4, 504, 120);
   g.fillStyle = '#f3ead8'; g.font = 'bold 52px sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 66);
+  // depthTest on：路牌被牆/山體遮擋時不穿透顯示（depthWrite off 避免透明邊暈）。
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+    map: new THREE.CanvasTexture(c), depthTest: true, depthWrite: false, transparent: true }));
   sp.scale.set(16, 4, 1); sp.renderOrder = 10;
   return sp;
 }
