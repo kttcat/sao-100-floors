@@ -159,20 +159,33 @@ export const CARAVAN_ROUTE = [
 ];
 // 橋段（uyu 定：商路經過山谷要做橋）：東段南移分離後路面高於谷底
 // 地形 1–6.6m（secondCityHeightAt 實測），gap>1m 段落作石橋：
-// 橋面即路面 ribbon＋兩側裙邊樑，橋墩落到實測谷底（baseY 為
-// 2026-12-30 量測值，資料先行、3D/地圖共用）。橋墩在橋面下，
-// 不登記 2D 碰撞（登記會擋住橋面上行走；橋下穿行屬另一票）。
+// 橋面即路面 ribbon＋兩側裙邊樑。橋下穿墩修法：舊墩為沿路向
+// 4.8m 長的縱向牆（橫向僅 1.4m，橋面兩側無支撐、橋下中心被牆
+// 佔據且無碰撞可穿）；改門式雙柱墩——兩柱立於橋面兩側 ±2.0m、
+// 柱底各按實測地形落腳，橫樑托橋面，橋下中心淨空 3.1m 可穿行，
+// 柱登記圓碰撞（在橋面邊緣，不擋橋面中心行走）。
+// piers: [路上公尺, -2.0m 側柱底地形 y, +2.0m 側柱底地形 y]
+// （2026-12-30 secondCityHeightAt 實測，資料先行、3D/地圖共用）
 export const CARAVAN_BRIDGE = {
   spans: [[44, 164], [179, 9999]], // 路上公尺（末段夾到路線末端）
-  piers: [ // [路上公尺, 谷底 baseY]
-    [48, 9.71], [64, 8.08], [80, 6.78], [96, 6.30], [112, 4.54],
-    [128, 2.97], [144, 2.32], [160, 4.21], [184, 2.34], [190, -0.57],
+  pierOffset: 2.0, // 柱距路心橫向距（橋面半寬 2.6，柱在邊緣內）
+  piers: [ // 柱底取柱足跡（.9×1.2）內地形最低點，斜坡低側不浮空
+    [48, 8.34, 10.54], [64, 6.18, 8.75], [80, 4.72, 7.47],
+    [96, 4.24, 7.12], [112, 3.41, 3.66], [128, 1.28, 3.83],
+    [144, 0.76, 3.02], [160, 3.10, 5.12], [184, 1.97, 1.95],
+    [190, -0.83, -1.01],
   ],
 };
 export function caravanOnBridge(s) {
   return CARAVAN_BRIDGE.spans.some(([a, b]) => s >= a && s <= Math.min(b, CARAVAN_LENGTH));
 }
-export const CARAVAN_PAVILION = { x: 134, z: -99, y: 3.4, hw: 3.2, hd: 2.6 };
+// 涼亭平台托高：亭下地形實測中心 y1.24、四柱腳 -0.47..2.57，
+// 舊柱底按 caravanHeightAt（3.36..4.27）浮空且柱頂不齊。改石砌
+// 平台托高至亭面 y3.4：平台基底 -1.4（低於擴展足跡地形最低
+// -1.19，北側擋土面全高入地），四柱統一立於平台面、柱高 3.0
+// 齊平托屋頂；南坡地形急升至亭面，南面 2 級石階接坡。
+export const CARAVAN_PAVILION = { x: 134, z: -99, y: 3.4, hw: 3.2, hd: 2.6,
+  platform: { hw: 4.1, hd: 3.5, topY: 3.4, baseY: -1.4, steps: 2 } };
 export const CARAVAN_LANDMARKS = [
   { name: 'Lectio 出口', atMeters: 0 },
   { name: '橄欖園', atMeters: 55 },
@@ -274,11 +287,13 @@ export function buildCaravan(THREE, scene) {
     }
     for (const s of [spanA, bEnd]) { // 橋台：墩形石座托住橋端
       const p = caravanPointAt(s);
-      const ab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, half * 2 + .6), mat(0xd8cdb2));
+      const ab = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + .6, 1.6, 2.2), mat(0xd8cdb2)); // 橫向托橋端（舊版長軸沿路向，兩側懸空）
       const q = caravanPointAt(Math.min(s + 2, CARAVAN_LENGTH));
       ab.position.set(p[0], p[2] - .9, p[1]);
       ab.rotation.y = Math.atan2(q[0] - p[0], q[1] - p[1]);
       ab.castShadow = ab.receiveShadow = true; ab.name = 'caravan-bridge-abutment'; group.add(ab);
+      boxColliders.push({ x: p[0], z: p[1], hw: half + .3, hd: 1.1, ry: ab.rotation.y,
+        yMin: p[2] - 1.7, yMax: p[2] - .1, kind: 'bridge-abutment' }); // 高度感知資料，hook 接 groundY 時啟用
     }
   }
   const skirtGeo = new THREE.BufferGeometry();
@@ -287,23 +302,55 @@ export function buildCaravan(THREE, scene) {
   const skirt = new THREE.Mesh(skirtGeo, new THREE.MeshStandardMaterial({
     color: 0xd8cdb2, roughness: .95, side: THREE.DoubleSide }));
   skirt.castShadow = skirt.receiveShadow = true; skirt.name = 'caravan-bridge-skirt'; group.add(skirt);
-  for (const [s, baseY] of CARAVAN_BRIDGE.piers) {
+  for (const [s, baseMinus, basePlus] of CARAVAN_BRIDGE.piers) {
     const p = caravanPointAt(s), q = caravanPointAt(Math.min(s + 2, CARAVAN_LENGTH));
-    const topY = p[2] - .3, h = Math.max(.5, topY - (baseY - .5));
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, h, half * 2 - .4), mat(0xcfc2a4));
-    pier.position.set(p[0], baseY - .5 + h / 2, p[1]);
-    pier.rotation.y = Math.atan2(q[0] - p[0], q[1] - p[1]);
-    pier.castShadow = pier.receiveShadow = true; pier.name = 'caravan-bridge-pier'; group.add(pier);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.0, .35, half * 2 + .4), mat(0xd8cdb2));
-    cap.position.set(p[0], topY + .05, p[1]); cap.rotation.y = pier.rotation.y;
+    let tx = q[0] - p[0], tz = q[1] - p[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    const ry = Math.atan2(tx, tz), topY = p[2] - .3;
+    // 門式雙柱：柱底入地 .5，柱頂齊平托橫樑；柱登記碰撞防穿墩。
+    for (const [side, baseY] of [[-1, baseMinus], [1, basePlus]]) {
+      const x = p[0] - tz * CARAVAN_BRIDGE.pierOffset * side;
+      const z = p[1] + tx * CARAVAN_BRIDGE.pierOffset * side;
+      const h = Math.max(.5, topY - (baseY - .5));
+      const col = new THREE.Mesh(new THREE.BoxGeometry(.9, h, 1.2), mat(0xcfc2a4));
+      col.position.set(x, baseY - .5 + h / 2, z); col.rotation.y = ry;
+      col.castShadow = col.receiveShadow = true; col.name = 'caravan-bridge-pier'; group.add(col);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(1.5, .45, 1.8), mat(0xd8cdb2));
+      foot.position.set(x, baseY - .28, z); foot.rotation.y = ry;
+      foot.castShadow = foot.receiveShadow = true; foot.name = 'caravan-bridge-footing'; group.add(foot);
+      colliders.push({ x, z, r: .6 }); // 擺件建立即登記碰撞（r 蓋柱半深 .6；橋面邊緣，不擋中心）
+    }
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + .4, .35, 1.6), mat(0xd8cdb2));
+    cap.position.set(p[0], topY + .05, p[1]); cap.rotation.y = ry;
     cap.castShadow = true; cap.name = 'caravan-bridge-cap'; group.add(cap);
   }
-  // 遮陽驛站涼亭：四柱＋陶土坡頂，柱登記碰撞，亭下可走
-  const P = CARAVAN_PAVILION;
+  // 遮陽驛站涼亭：平台托高＋四柱＋陶土坡頂，柱登記碰撞，亭下可走
+  const P = CARAVAN_PAVILION, PF = P.platform;
+  const terrace = new THREE.Mesh(
+    new THREE.BoxGeometry(PF.hw * 2, PF.topY - PF.baseY, PF.hd * 2), mat(0xcbbfa3));
+  terrace.position.set(P.x, (PF.topY + PF.baseY) / 2, P.z);
+  terrace.castShadow = terrace.receiveShadow = true;
+  terrace.name = 'caravan-pavilion-platform'; group.add(terrace);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(PF.hw * 2 + .5, .28, PF.hd * 2 + .5), mat(0xe6dcc4));
+  slab.position.set(P.x, PF.topY - .14, P.z); // 板面齊平亭面 topY
+  slab.castShadow = slab.receiveShadow = true; slab.name = 'caravan-pavilion-slab'; group.add(slab);
+  // 北面擋土落差約 4.4m：北緣矮欄防墜（南面石階入口不設）
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(PF.hw * 2 + .5, .55, .3), mat(0xf0e9d8));
+  parapet.position.set(P.x, PF.topY + .28, P.z - PF.hd - .1);
+  parapet.castShadow = parapet.receiveShadow = true; parapet.name = 'caravan-pavilion-parapet'; group.add(parapet);
+  boxColliders.push({ x: P.x, z: P.z, hw: PF.hw + .25, hd: PF.hd + .25, ry: 0,
+    yMin: PF.baseY, yMax: PF.topY, kind: 'pavilion-platform' }); // 高度感知資料，hook 接 groundY 時啟用（現 hook 只 push 圓碰撞）
+  // 南面石階：南坡地形急升（z-95.5 約 y2.82、z-94.2 約 y3.4 齊亭面），
+  // 平台南面僅露約 .58，2 級石階接南坡地面（多級會埋入升坡，實測否決）
+  for (let i = 0; i < PF.steps; i++) {
+    const stepTop = PF.topY - (i + 1) * .19;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.6, .38, .44), mat(0xd8cdb2));
+    step.position.set(P.x, stepTop - .19, P.z + PF.hd + .12 + i * .4);
+    step.castShadow = step.receiveShadow = true; step.name = 'caravan-pavilion-step'; group.add(step);
+  }
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const x = P.x + sx * P.hw, z = P.z + sz * P.hd;
     const post = new THREE.Mesh(new THREE.CylinderGeometry(.18, .22, 3, 8), mat(0xf0e9d8));
-    post.position.set(x, caravanHeightAt(x, z) + 1.5, z); post.castShadow = true; group.add(post);
+    post.position.set(x, PF.topY + 1.5, z); post.castShadow = true; group.add(post);
     colliders.push({ x, z, r: .4 });
   }
   const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 1.8, 4), mat(0xb4653f));
@@ -314,5 +361,6 @@ export function buildCaravan(THREE, scene) {
   const sign2 = makeSign(THREE, '商路（新路）→ Lectio', '#c9a227');
   const e = caravanPointAt(4); sign2.position.set(e[0], e[2] + 6, e[1]); group.add(sign2);
   return { group, colliders, boxColliders, lengthMeters: CARAVAN_LENGTH,
-    stats: routeStats(CARAVAN_ROUTE), landmarks: CARAVAN_LANDMARKS };
+    stats: routeStats(CARAVAN_ROUTE), landmarks: CARAVAN_LANDMARKS,
+    bridge: CARAVAN_BRIDGE, pavilion: CARAVAN_PAVILION };
 }
