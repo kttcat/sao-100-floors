@@ -1,122 +1,102 @@
-// bigmap-canvas.js — F007 大地圖 Canvas2D 一條路 fork 試作：?bigmap=canvas 才載入。
-// 官方地圖作參考，不用舊錯誤 SVG 底圖；bounds 由現 fork 路心端點算出。
-// 只畫一條路的兩種走法：商路（新路）→ 主城 Lectio 傳送門廣場 (248,-142)；
-// 舊路・海防山路 → 山城（海邊）瞭望塔 (255,-254)。路心與 3D 同源：
-// 舊路讀 CITY2_ROAD，新路讀 road-trial.js 的 offset/resample，不自建座標。
-// website shell 試作、未公開；無旗標時 index 不載入本檔，逐字現行。
-// 不改賭場／抗火／Boss 數值，不動舊路座標／碰撞／walkable。
-import { offsetRoute, resampleRoute, entranceSegment, ROAD_DESTINATIONS } from './road-trial.js';
-
-export const BIGMAP_LANDMARKS = [
-  { label: '主城 Lectio', sub: '傳送門廣場', at: ROAD_DESTINATIONS.newRoad.end, color: '#c9a227', dx: -6, dy: 16, align: 'right' },
-  { label: '山城（海邊）', sub: '瞭望塔', at: ROAD_DESTINATIONS.oldRoad.end, color: '#5b7d8c', dx: -6, dy: 4, align: 'right' },
-];
-
-// bounds：路心全部點 + 地標，外擴 pad 米；北朝上（z 小在上）、東朝右。
-export function bigmapBounds(oldRoad, newSeg, pad = 22) {
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const p of [...oldRoad, ...newSeg]) {
-    minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
-    minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]);
-  }
-  return { minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
+// bigmap-canvas.js — F007 大地圖 Canvas2D 依 v6.3 SVG/JSON/YAML 重建 fork 試作：?bigmap=canvas 才載入。
+// 來源：f007_map_v6_3.yaml/.json/.geojson（schema f007-map/1, v6.3, 2026-12-30）
+//   + f007_map_v6_3_16x9_clipfix.svg（地理圖層：海/單面山/河/平原）。
+// 狀態照來源：draft; no construction approved (#61)。px 為 SVG disc frame 0-1000
+//   非公制、scale undefined；route px 為 Douglas-Peucker 簡化，SVG 持精確曲線。
+// 與 demo 米制座標（Lectio 傳送門廣場 248,-142／瞭望塔 255,-254）無對應欄位：
+//   v6.3 Lectio 在 px(796,520) 圓形核心 r58、轉移門同點；港區山城 1:1 約 184m
+//   為 SVG 右側 inset，非 disc 座標。本檔不把 demo 座標硬套進 v6.3。
+// 地理結構（SVG）：圓盤 r450@(500,500)；常夏海在南→東南；北部石灰岩單面山
+//   北崖+南麓緩坡、極北山帶 backdrop 不可達；河由邊界泉源(664,100)經水口
+//   (668,188)南流至海（JSON 無河 polyline，河線為 SVG 視覺近似，標 †）；
+//   中部韋爾迪亞草原、西部森林/鞍部、西南骸骨草原、南部港灣鹽田/魚市。
+// 路線（JSON px）：順風之路藍（平坦長、經沃爾普塔）、逆風之路橙（萊克西奧出發、
+//   經特里布拉/鞍部、陡）、賭場北隘口支線虛線†、北路/萊克西奧南路/賭場道灰。
+// website shell 試作未公開；無旗標 index 不載入，逐字現行。不改數值。
+export const V63 = {"pins":[{"id":1,"name_zh":"迷宮塔","name_en":"Labyrinth Tower","px":[127,588],"category":"hostile_zone","inferred":false,"map_xy":[-136,29],"note":null},{"id":2,"name_zh":"骸骨草原","name_en":"Skeleton Prairie","px":[178,700],"category":"hostile_zone","inferred":false,"map_xy":null,"note":null},{"id":3,"name_zh":"搖晃巨岩之森","name_en":"Shaking Rock Forest","px":[300,452],"category":"wild_poi","inferred":false,"map_xy":null,"note":null},{"id":4,"name_zh":"哈林樹宮","name_en":"Halin Arboreal Palace","px":[346,340],"category":"wild_poi","inferred":false,"map_xy":null,"note":null},{"id":5,"name_zh":"特里布拉村","name_en":"Tribra Village","px":[240,486],"category":"settlement","inferred":false,"map_xy":[-107,98],"note":null},{"id":6,"name_zh":"鞍部山口","name_en":"Saddle Pass","px":[190,536],"category":"wild_poi","inferred":true,"map_xy":[-125,82],"note":"West Spur †; map.yaml y-north"},{"id":7,"name_zh":"韋爾迪亞草原","name_en":"Verdian Prairie","px":[520,572],"category":"wild_poi","inferred":false,"map_xy":null,"note":null},{"id":8,"name_zh":"沃爾普塔","name_en":"Volupta · Arena & Casino","px":[490,652],"category":"settlement","inferred":false,"map_xy":null,"note":"arena shown open, diameter 42 m (D26)"},{"id":9,"name_zh":"港灣與鹽田","name_en":"Harbor & Salt Pans","px":[404,796],"category":"service_economy","inferred":true,"map_xy":null,"note":"Harbor & Salt Pans †"},{"id":10,"name_zh":"驛站涼亭","name_en":"Waystation","px":[644,676],"category":"service_economy","inferred":false,"map_xy":null,"note":null},{"id":11,"name_zh":"萊克西奧都會","name_en":"Lectio Metropolis","px":[796,520],"category":"settlement","inferred":false,"map_xy":null,"note":"D1 gate at ring center; D14 metropolis"},{"id":12,"name_zh":"風車台","name_en":"Windmill Terrace","px":[700,522],"category":"service_economy","inferred":false,"map_xy":null,"note":"D37 replaces Quarry; windmill landmark exists in repo (second-city.js); pumping backup is a proposal; position schematic"},{"id":13,"name_zh":"邊界泉源","name_en":"Boundary Spring †","px":[664,100],"category":"wild_poi","inferred":true,"map_xy":null,"note":"D6 world rule; proposal"},{"id":14,"name_zh":"港區魚市","name_en":"Harbor Fish Market","px":[614,834],"category":"service_economy","inferred":false,"map_xy":null,"note":"D37 replaces Fishing Village; morning fish market and port labour +300 Col/day are repo-backed"}],"routes":[{"id":"tailwind_road","name_zh":"順風之路","name_en":"Tailwind Road","kind":"main_route","px":[[810,722],[750,704],[710,697],[674,694],[587,692],[490,700],[445,777],[420,811],[404,824],[396,827],[379,827],[361,822],[343,814],[303,788],[290,777],[268,751],[234,702],[220,677],[211,667],[202,661],[182,653],[130,640]],"note":"flat, long; passes Volupta"},{"id":"headwind_road","name_zh":"逆風之路","name_en":"Headwind Road","kind":"main_route","px":[[797,464],[536,482],[297,490],[259,496],[233,504],[193,532],[186,545],[169,611],[156,643],[152,649],[147,650],[130,640]],"map_waypoints":[[128,118],[60,112],[0,108],[-52,106],[-88,104],[-107,98],[-125,82],[-122,64],[-118,18],[-136,29]],"from_id":"lexio (rename to lectio pending, D15)","note":"D2; D40: old hand-picked north-edge waypoints (about 7% shorter than tailwind, climb about 35 m); replaces min-cost waypoints"},{"id":"headwind_casino_spur","name_zh":"賭場北隘口支線","name_en":"Casino North Gap Spur","kind":"optional_spur","px":[[490,484],[491,515],[493,548],[490,578]],"map_waypoints":[[0,108],[0,102],[0,96]],"note":"D18 proposal"},{"id":"north_track","name_zh":"北路（原採石場路）","name_en":"North Track","kind":"minor_road","px":[[760,240],[790,360],[796,411],[796,462]],"note":"dead end after quarry removal; unlabelled in map"},{"id":"lectio_south_road","name_zh":"萊克西奧南路","name_en":"Lectio South Road","kind":"minor_road","px":[[810,722],[804,638],[796,578]]},{"id":"volupta_casino_road","name_zh":"沃爾普塔賭場道","name_en":"Volupta Casino Road","kind":"minor_road","px":[[490,700],[499,644],[512,611],[518,603],[526,595],[560,580]]}],"areas":[{"id":"lectio_core","name_zh":"萊克西奧圓形核心區","center_px":[796,520],"radius_px":58},{"id":"volupta_arena","name_zh":"沃爾普塔鬥技場","center_px":[490,700],"radius_px":46},{"id":"world_disc","name_zh":"樓層圓盤","center_px":[500,500],"radius_px":450}],"points":[{"id":"teleport_gate","name_zh":"轉移門（跨層）","px":[796,520],"note":"D1 only cross-floor gate"},{"id":"water_gap","name_zh":"水口","px":[668,188],"inferred":true,"note":"D24 separate from #61 central gap"}]};
+const ROUTE_STYLE = {
+  tailwind_road:{color:'#2f6fb2',width:3.2,dash:[]},
+  headwind_road:{color:'#e07b1f',width:3.2,dash:[]},
+  headwind_casino_spur:{color:'#8a6d14',width:2,dash:[4,4]},
+  north_track:{color:'#7a7264',width:2,dash:[]},
+  lectio_south_road:{color:'#7a7264',width:2,dash:[]},
+  volupta_casino_road:{color:'#7a7264',width:2,dash:[]},
+};
+function label(g,t,x,y,{align='left',color='#2b2620',size=11,bold=true}={}){
+  g.font=`${bold?'bold ':''}${size}px sans-serif`;g.textAlign=align;g.textBaseline='middle';
+  g.lineWidth=3;g.strokeStyle='rgba(243,234,216,0.92)';g.strokeText(t,x,y);
+  g.fillStyle=color;g.fillText(t,x,y);
 }
-
-function polyline(g, pts, proj) {
-  g.beginPath();
-  pts.forEach((p, i) => { const [x, y] = proj(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+// 純繪圖：px frame 0-1000 等比置中，北朝上。
+export function drawBigMapCanvas(g,w,h){
+  const s=Math.min(w,h)/1000, ox=(w-1000*s)/2, oy=(h-1000*s)/2;
+  const P=p=>[ox+p[0]*s,oy+p[1]*s];
+  g.fillStyle='#20242c';g.fillRect(0,0,w,h);
+  // 圓盤陸地
+  let [cx,cy]=P([500,500]);
+  g.fillStyle='#ddd6b8';g.beginPath();g.arc(cx,cy,450*s,0,7);g.fill();
+  g.save();g.beginPath();g.arc(cx,cy,450*s,0,7);g.clip();
+  // 北部單面山帶（SVG 地理層近似多邊形，非 JSON 資料）
+  g.fillStyle='#c9bfa0';g.beginPath();
+  [[80,430],[150,300],[320,190],[560,120],[800,150],[930,300],[900,360],[700,300],[480,260],[260,330],[120,470]]
+    .forEach((p,i)=>{const q=P(p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);});
+  g.closePath();g.fill();
+  g.fillStyle='#b7c49a';g.beginPath(); // 中部草原/森林綠帶近似
+  [[180,560],[300,400],[520,360],[760,430],[820,600],[560,700],[300,680],[180,620]]
+    .forEach((p,i)=>{const q=P(p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);});
+  g.closePath();g.fill();
+  // 常夏海：南→東南（SVG；JSON 無海岸線資料，海岸為視覺近似）
+  g.fillStyle='#8fc3d9';g.beginPath();
+  [[60,900],[300,860],[560,850],[800,790],[950,700],[1000,760],[1000,1000],[0,1000],[0,940]]
+    .forEach((p,i)=>{const q=P(p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);});
+  g.closePath();g.fill();
+  // 河：邊界泉源→水口→萊克西奧西→海（SVG 視覺近似†，JSON 無 polyline）
+  g.strokeStyle='#5b9bc4';g.lineWidth=Math.max(1.5,3*s);g.lineCap='round';g.beginPath();
+  [[664,100],[668,188],[680,330],[700,520],[720,700],[760,830]].forEach((p,i)=>{const q=P(p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);});
   g.stroke();
-}
-
-function label(g, text, x, y, { align = 'left', color = '#2b2620', size = 12, bold = true } = {}) {
-  g.font = `${bold ? 'bold ' : ''}${size}px sans-serif`;
-  g.textAlign = align; g.textBaseline = 'middle';
-  g.lineWidth = 3; g.strokeStyle = 'rgba(243,234,216,0.9)';
-  g.strokeText(text, x, y);
-  g.fillStyle = color; g.fillText(text, x, y);
-}
-
-// 純繪圖：給 ctx 與 CSS 像素寬高，畫完整張圖（可獨立量測/截圖比對）。
-export function drawBigMapCanvas(g, w, h, oldRoad) {
-  const oldSeg = entranceSegment(oldRoad);
-  const newSeg = resampleRoute(offsetRoute(oldSeg), oldSeg);
-  const b = bigmapBounds(oldRoad, newSeg);
-  const scale = Math.min(w / (b.maxX - b.minX), h / (b.maxZ - b.minZ));
-  const ox = (w - (b.maxX - b.minX) * scale) / 2, oy = (h - (b.maxZ - b.minZ) * scale) / 2;
-  const proj = (p) => [ox + (p[0] - b.minX) * scale, oy + (p[1] - b.minZ) * scale];
-
-  g.fillStyle = '#d9d0b6'; g.fillRect(0, 0, w, h);           // 陸地
-  g.fillStyle = '#a8c8d4';                                    // 海（東南側示意）
-  g.beginPath(); g.moveTo(w * 0.94, 0); g.lineTo(w, 0); g.lineTo(w, h); g.lineTo(w * 0.72, h);
-  g.quadraticCurveTo(w * 0.92, h * 0.55, w * 0.94, 0); g.fill();
-  g.strokeStyle = 'rgba(90,80,60,0.18)'; g.lineWidth = 1;     // 50m 格線
-  for (let x = Math.ceil(b.minX / 50) * 50; x <= b.maxX; x += 50) {
-    const [sx] = proj([x, b.minZ]); g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, h); g.stroke();
-  }
-  for (let z = Math.ceil(b.minZ / 50) * 50; z <= b.maxZ; z += 50) {
-    const [, sy] = proj([b.minX, z]); g.beginPath(); g.moveTo(0, sy); g.lineTo(w, sy); g.stroke();
-  }
-
-  g.lineCap = 'round'; g.lineJoin = 'round';
+  // 區域圓（JSON areas）
+  for(const a of V63.areas){ if(a.id==='world_disc')continue;
+    const q=P(a.center_px);g.strokeStyle='rgba(90,80,60,0.55)';g.lineWidth=1.2;
+    g.beginPath();g.arc(q[0],q[1],a.radius_px*s,0,7);g.stroke(); }
+  // 路線（JSON routes px 逐點）
+  for(const r of V63.routes){ const st=ROUTE_STYLE[r.id]||{color:'#555',width:2,dash:[]};
+    g.strokeStyle=st.color;g.lineWidth=st.width;g.setLineDash(st.dash);g.beginPath();
+    r.px.forEach((p,i)=>{const q=P(p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);});g.stroke(); }
   g.setLineDash([]);
-  g.strokeStyle = '#4a4238'; g.lineWidth = 5; polyline(g, oldRoad, proj);      // 舊路底
-  g.strokeStyle = '#8fb7c9'; g.lineWidth = 3; polyline(g, oldRoad, proj);      // 海防山路
-  g.strokeStyle = '#4a4238'; g.lineWidth = 5; polyline(g, newSeg, proj);       // 新路底
-  g.strokeStyle = '#c9a227'; g.lineWidth = 3; g.setLineDash([7, 5]);           // 商路虛線
-  polyline(g, newSeg, proj); g.setLineDash([]);
-
-  const fork = proj(oldRoad[0]);
-  g.fillStyle = '#2b2620'; g.beginPath(); g.arc(fork[0], fork[1], 4, 0, 7); g.fill();
-  label(g, 'NE 分岔', fork[0] + 8, fork[1] - 10, { size: 11 });
-
-  for (const lm of BIGMAP_LANDMARKS) {
-    const [x, y] = proj(lm.at);
-    g.fillStyle = '#f3ead8'; g.strokeStyle = lm.color; g.lineWidth = 2.5;
-    g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); g.stroke();
-    label(g, lm.label, x + lm.dx, y + lm.dy, { align: lm.align, size: 13 });
-    label(g, lm.sub, x + lm.dx, y + lm.dy + 14, { align: lm.align, size: 10, bold: false, color: '#5a5244' });
+  g.restore();
+  g.strokeStyle='#8a7d5c';g.lineWidth=1.5;g.beginPath();g.arc(cx,cy,450*s,0,7);g.stroke();
+  // pins（JSON 14 點，編號+名，†=inferred）
+  const fs=Math.max(9,Math.min(12,w/28));
+  for(const pin of V63.pins){ const q=P(pin.px);
+    g.fillStyle=pin.category==='settlement'?'#c0392b':pin.category==='hostile_zone'?'#7d3c98':'#2e7d6b';
+    g.beginPath();g.arc(q[0],q[1],Math.max(6,9*s),0,7);g.fill();
+    label(g,String(pin.id),q[0],q[1],{align:'center',color:'#fff',size:fs-1});
+    const off={5:[10,-8,'left'],6:[-10,6,'right'],11:[-4,16,'center'],12:[-8,12,'right'],13:[10,0,'left'],14:[10,0,'left']}[pin.id];
+    const right=pin.px[0]<760;
+    const [dx,dy,al]=off||[right?10:-10,0,right?'left':'right'];
+    label(g,pin.name_zh+(pin.inferred?'†':''),q[0]+dx,q[1]+dy,{align:al,size:fs});
   }
-
-  label(g, '大地圖・一條路', 10, 14, { size: 14 });                            // 標題
-  label(g, '商路 → 主城 Lectio', 10, h - 30, { size: 11, color: '#8a6d14' }); // 圖例
-  label(g, '海防山路 → 山城（海邊）', 10, h - 13, { size: 11, color: '#44687a' });
-
-  const bar = 50 * scale;                                                      // 50m 比例尺
-  g.strokeStyle = '#2b2620'; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(w - 12 - bar, h - 14); g.lineTo(w - 12, h - 14); g.stroke();
-  label(g, '50m', w - 12 - bar / 2, h - 24, { align: 'center', size: 10, bold: false });
-
-  label(g, 'N ↑', w - 16, 14, { align: 'center', size: 12 });                  // 指北
-  return { bounds: b, scale, newSeg, oldSeg };
+  label(g,'第7層大地圖 v6.3',10,14,{size:13,color:'#f3ead8'});
+  label(g,'順風之路',10,h-30,{size:10,color:'#7fb2dd'});
+  label(g,'逆風之路（萊克西奧出發）',10,h-14,{size:10,color:'#f0a35e'});
+  label(g,'N ↑',w-16,14,{align:'center',size:12,color:'#f3ead8'});
+  label(g,'px 非公制・draft',w-10,h-14,{align:'right',size:9,bold:false,color:'#cfc7ae'});
+  return {scale:s,pins:V63.pins.length,routes:V63.routes.length};
 }
-
-// DOM overlay：旗標內才開，關閉鈕 44px，canvas 隨容器寬（上限 560px）。
-export function openBigMapCanvas(oldRoad) {
-  const wrap = document.createElement('div');
-  wrap.id = 'bigmap-canvas-wrap';
-  wrap.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;' +
-    'justify-content:center;background:rgba(11,11,15,0.72);padding:12px;box-sizing:border-box';
-  const box = document.createElement('div');
-  box.style.cssText = 'position:relative;width:min(560px,100%);background:#f3ead8;' +
-    'border:2px solid #c9a227;border-radius:10px;overflow:hidden';
-  const canvas = document.createElement('canvas');
-  canvas.setAttribute('aria-label', '大地圖：一條路，商路往主城 Lectio，海防山路往山城海邊');
-  canvas.style.cssText = 'display:block;width:100%';
-  const close = document.createElement('button');
-  close.textContent = '✕'; close.setAttribute('aria-label', '關閉大地圖');
-  close.style.cssText = 'position:absolute;top:6px;right:6px;width:44px;height:44px;' +
-    'border:1px solid #c9a227;border-radius:8px;background:rgba(20,18,14,0.85);color:#f3ead8;font-size:18px';
-  close.onclick = () => wrap.remove();
-  box.append(canvas, close); wrap.append(box); document.body.append(wrap);
-
-  const draw = () => {
-    const w = box.clientWidth, h = Math.round(w * 1.15);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = w * dpr; canvas.height = h * dpr; canvas.style.height = h + 'px';
-    const g = canvas.getContext('2d'); g.scale(dpr, dpr);
-    drawBigMapCanvas(g, w, h, oldRoad);
-  };
-  draw();
-  window.addEventListener('resize', draw, { once: true });
-  return wrap;
+export function openBigMapCanvas(){
+  const wrap=document.createElement('div');wrap.id='bigmap-canvas-wrap';
+  wrap.style.cssText='position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(11,11,15,0.72);padding:12px;box-sizing:border-box';
+  const box=document.createElement('div');
+  box.style.cssText='position:relative;width:min(560px,100%);background:#20242c;border:2px solid #c9a227;border-radius:10px;overflow:hidden';
+  const canvas=document.createElement('canvas');
+  canvas.setAttribute('aria-label','第7層大地圖 v6.3：順風之路與逆風之路、萊克西奧、沃爾普塔、迷宮塔');
+  canvas.style.cssText='display:block;width:100%';
+  const close=document.createElement('button');close.textContent='✕';
+  close.setAttribute('aria-label','關閉大地圖');
+  close.style.cssText='position:absolute;top:6px;right:6px;width:44px;height:44px;border:1px solid #c9a227;border-radius:8px;background:rgba(20,18,14,0.85);color:#f3ead8;font-size:18px';
+  close.onclick=()=>wrap.remove();box.append(canvas,close);wrap.append(box);document.body.append(wrap);
+  const draw=()=>{const w=box.clientWidth,h=w;const dpr=Math.min(2,window.devicePixelRatio||1);
+    canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.height=h+'px';
+    const g=canvas.getContext('2d');g.scale(dpr,dpr);drawBigMapCanvas(g,w,h);};
+  draw();window.addEventListener('resize',draw,{once:true});return wrap;
 }
