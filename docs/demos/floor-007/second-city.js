@@ -726,18 +726,18 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
     const rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     rg.setIndex(idx); rg.computeVertexNormals();
-    const roads = new THREE.Mesh(rg, paper(THREE, 0xdcc9a4, { side: THREE.DoubleSide }));
+    const roads = new THREE.Mesh(rg, paper(THREE, 0xd9d2c2, { side: THREE.DoubleSide }));
     roads.receiveShadow = true; group.add(roads);
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(SP, 3));
     sg.setIndex(SI); sg.computeVertexNormals();
-    const shoulders = new THREE.Mesh(sg, paper(THREE, 0xc7b088, { side: THREE.DoubleSide }));
+    const shoulders = new THREE.Mesh(sg, paper(THREE, 0xc9bfa8, { side: THREE.DoubleSide }));
     shoulders.receiveShadow = true; group.add(shoulders);
 
     // ── 擋土牆＋牆帽（沿擋土牆等高線，巷口/路口留缺口）──
     const walls = [], caps = [], footStones = [], footShrubs = [], lipTufts = [];
     const rngW = mulberry(20261222);
-    const stoneTints = [0xa08a6c, 0x96805f, 0xa89474, 0x8f8a72];
+    const stoneTints = [0xc9c3b4, 0xbdb6a6, 0xd3cdbf, 0xb3ad9c];
     for (const bt of RISERS) {
       const lowerY = terraceLevel(bt - 3);
       for (let x = 200; x <= 330; x += 3.4) {
@@ -750,7 +750,7 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
         // 牆頂跟著上方地面走：固定高度會在台面較低處露出一截獨立高牆（觀景點北側曾高出 4m 擋住視線）
         const wallTop = Math.min(lowerY + 8, groundY(x, contourZ(x, bt + 4.6)) + .5), wallFoot = lowerY - 3.8;
         walls.push({ p: [x, (wallTop + wallFoot) / 2, wz], ry, s: [3.6, Math.max(.5, wallTop - wallFoot), 1.3], c: pick(stoneTints) });
-        caps.push({ p: [x, wallTop + .1, wz], ry, s: [3.6, .36, 1.6], c: 0xc4b294 });
+        caps.push({ p: [x, wallTop + .1, wz], ry, s: [3.6, .36, 1.6], c: 0xe2dccd });
         // 牆腳碎石＋灌木帶：擋土牆與台面草地之間不硬切（獨立 rng，不漂移既有排布）
         if (rngW() < .8) {
           const fx = x + (rngW() - .5) * 2.6, fs = .32 + rngW() * .62;
@@ -775,7 +775,7 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
         const z = contourZ(ax, bt);
         if (ellipseE(ax, z) > .97) continue;
         const pierTop = Math.min(lowerY + 8.6, groundY(ax, contourZ(ax, bt + 4.6)) + 1.1);
-        for (const s of [-1, 1]) walls.push({ p: [ax + s * 2.1, (pierTop + lowerY - 1.8) / 2, z], s: [.8, Math.max(.5, pierTop - lowerY + 1.8), 2.6], c: 0xa8977a });
+        for (const s of [-1, 1]) walls.push({ p: [ax + s * 2.1, (pierTop + lowerY - 1.8) / 2, z], s: [.8, Math.max(.5, pierTop - lowerY + 1.8), 2.6], c: 0xcfc9bb });
       }
     }
     // 傳送門高台圍牆環
@@ -817,7 +817,7 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
       walls.push({ p: [b.x, b.y + b.h / 2 - .25, b.z], ry: b.ry, s: [b.w, b.h, b.d], c: tint });
       plinths.push({ p: [b.x, b.y + .18, b.z], ry: b.ry, s: [b.w + .55, .75, b.d + .55], c: 0xb3a284 });
       // 基礎裙牆：石砌向下嵌進山坡，下坡側露出高牆、上坡側埋入切台
-      plinths.push({ p: [b.x, b.y - 2.6, b.z], ry: b.ry, s: [b.w + .3, 5.6, b.d + .3], c: 0xa8977a });
+      plinths.push({ p: [b.x, b.y - 2.6, b.z], ry: b.ry, s: [b.w + .3, 5.6, b.d + .3], c: 0xcfc9bb });
       const topY = b.y + b.h - .25;
       if (b.roof === 'dome') {
         domes.push({ p: [b.x, topY, b.z], ry: b.ry, s: [b.w * 1.02, b.roofH * 2.3, b.d * 1.02] });
@@ -859,7 +859,7 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
       if (da) {
         annexes.push({ p: local(b, da.ox, da.h / 2 - .2, da.oz), ry: b.ry, s: [da.w, da.h, da.d], c: tint });
         slabs.push({ p: local(b, da.ox, da.h - .08, da.oz), ry: b.ry, s: [da.w + .34, .2, da.d + .34], c: pick([0xc2704e, 0xd8c39a, 0xd8c39a]) });
-        plinths.push({ p: local(b, da.ox, -1.4, da.oz), ry: b.ry, s: [da.w + .24, 3.2, da.d + .24], c: 0xa8977a });
+        plinths.push({ p: local(b, da.ox, -1.4, da.oz), ry: b.ry, s: [da.w + .24, 3.2, da.d + .24], c: 0xcfc9bb });
       }
     });
     // 觀景點石砌護欄＋壓頂石（併入同一 instanced call，零新增）
@@ -923,7 +923,7 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
       const px = -dz / len, pz = dx / len, hw = hit.route.width / 2 + .45;
       for (const s of [-1, 1]) abutments.push({
         p: [rx + px * s * hw, (ry2 + hit.y) / 2 - .2, rz + pz * s * hw],
-        ry: Math.atan2(dx, dz), s: [.9, ry2 - hit.y + .4, 7.6], c: 0xa8977a });
+        ry: Math.atan2(dx, dz), s: [.9, ry2 - hit.y + .4, 7.6], c: 0xcfc9bb });
     }
     im(new THREE.BoxGeometry(1, 1, 1), paper(THREE, 0xffffff), abutments);
     // 坡道側擋土牆：漸入後仍與鄰台高差 >1.2m 處（貼屋台高架段）石牆托邊，
@@ -939,7 +939,7 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
           const toeY = groundY(x + px * s * (hw + 2.6), z + pz * s * (hw + 2.6));
           if (Math.abs(y - toeY) < 1.2) continue;
           rampWalls.push({ p: [x + px * s * (hw + .35), (y + toeY) / 2 - .15, z + pz * s * (hw + .35)],
-            ry: Math.atan2(dx, dz), s: [.7, Math.abs(y - toeY) + .5, 3.15], c: 0xa8977a });
+            ry: Math.atan2(dx, dz), s: [.7, Math.abs(y - toeY) + .5, 3.15], c: 0xcfc9bb });
         }
       }
     }
