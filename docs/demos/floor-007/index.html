@@ -912,6 +912,10 @@ const cachedTerrainHeightAt = (() => { const cache = new Map(); const raw = terr
 const secondCity = buildSecondCity(THREE, scene, { eco: ecoMode, mainHeightAt: cachedTerrainHeightAt,
   scheduler: (fn) => bootQueue.push(function* () { fn(); yield; }) }); // 分批建構：boot generator 佇列，runBoot 預算推進
 bootMarks.mark('secondCity-end');
+if (new URLSearchParams(location.search).get('bigmap') === 'canvas') {
+  import('./bigmap-canvas.js').then(m => { window.__bigmapCanvas = m.openBigMapCanvas(CITY2_ROAD); })
+    .catch(e => console.warn('bigmap canvas load failed', e));
+}
 if (['parallel1', 'caravan1'].includes(new URLSearchParams(location.search).get('road'))) {
   import('./road-trial.js').then(m => {
     window.__roadTrial = m.buildRoadTrial(THREE, scene, CITY2_ROAD);
