@@ -187,6 +187,24 @@ function drawWindow(x, w, h) { // 拱窗：夕陽玻璃＋窗櫺（透明底）
   x.restore(); arch(); x.strokeStyle = '#8a6d1f'; x.lineWidth = 13; x.stroke();
   arch(); x.strokeStyle = 'rgba(255,240,190,.8)'; x.lineWidth = 3; x.stroke();
 }
+function drawCofferDark(x, w, h) { // 黑漆藻井：硃砂底格、描金框、中央八瓣花（鍍金版）
+  x.fillStyle = '#12070b'; x.fillRect(0, 0, w, h);
+  for (const [inset, col, lw] of [[10, '#c9a227', 9], [30, '#6e4a18', 3], [66, '#b88a44', 5]]) { x.strokeStyle = col; x.lineWidth = lw; x.strokeRect(inset, inset, w - inset * 2, h - inset * 2); }
+  const g = x.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * .4); g.addColorStop(0, '#8f1d18'); g.addColorStop(1, '#2e0710'); x.fillStyle = g; x.fillRect(80, 80, w - 160, h - 160);
+  for (let p = 0; p < 16; p++) { const a = p / 16 * Math.PI * 2, L = p % 2 ? 74 : 104; x.save(); x.translate(w / 2, h / 2); x.rotate(a); x.beginPath(); x.moveTo(26, 0); x.quadraticCurveTo(L * .6, -20, L, 0); x.quadraticCurveTo(L * .6, 20, 26, 0); x.fillStyle = p % 2 ? '#8a6420' : '#d9ae4c'; x.fill(); x.restore(); }
+  x.beginPath(); x.arc(w / 2, h / 2, 24, 0, 7); x.fillStyle = '#f0d79a'; x.fill();
+  for (const [cx, cy] of [[48, 48], [w - 48, 48], [48, h - 48], [w - 48, h - 48]]) { x.beginPath(); x.arc(cx, cy, 11, 0, 7); x.fillStyle = '#d4af37'; x.fill(); }
+}
+function drawStained(x, w, h) { // 彩繪玻璃壁龕：大廳在地下，沒有夕陽；玻璃背後是燈室（鍍金版）
+  x.clearRect(0, 0, w, h);
+  const arch = () => { x.beginPath(); x.moveTo(10, h - 6); x.lineTo(10, w / 2); x.arc(w / 2, w / 2, w / 2 - 10, Math.PI, 0); x.lineTo(w - 10, h - 6); x.closePath(); };
+  arch(); x.save(); x.clip(); x.fillStyle = '#2e0710'; x.fillRect(0, 0, w, h);
+  const cols = ['#a3241c', '#7a1226', '#c98a2e', '#5a0f20', '#b8452a', '#1f4a42'], cx = w / 2, cy = h * .4;
+  for (let r = 5; r > 0; r--) for (let p = 0; p < 12; p++) { const a = p / 12 * Math.PI * 2 + (r % 2) * .26, R = r * 62; x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, R, a, a + Math.PI / 6); x.closePath(); x.fillStyle = cols[(p * 5 + r * 3) % cols.length]; x.fill(); x.strokeStyle = '#120608'; x.lineWidth = 5; x.stroke(); }
+  const g = x.createRadialGradient(cx, cy, 8, cx, cy, h * .55); g.addColorStop(0, 'rgba(255,226,160,.85)'); g.addColorStop(.35, 'rgba(255,170,80,.28)'); g.addColorStop(1, 'rgba(10,2,4,.62)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  x.beginPath(); x.arc(cx, cy, 30, 0, 7); x.fillStyle = '#ffe2a8'; x.fill(); x.lineWidth = 5; x.strokeStyle = '#120608'; x.stroke(); x.restore();
+  arch(); x.strokeStyle = '#b88a44'; x.lineWidth = 13; x.stroke(); arch(); x.strokeStyle = 'rgba(255,226,160,.8)'; x.lineWidth = 3; x.stroke();
+}
 function drawFlute(x, w, h) { // 列柱凹槽陰影
   for (let px = 0; px < w; px++) {
     const s = .5 + .5 * Math.cos(px / w * Math.PI * 2);
@@ -393,6 +411,8 @@ function drawGlow(x, w, h) {
   x.fillStyle = g; x.fillRect(0, 0, w, h);
 }
 
+/** 大廳西牆的鬥技場樓梯口：本地 z，與回來時的落腳點。 */
+export const ARENA_STAIR = { z: -2.6, landing: [-10.7, -2.6] };
 export function createCasinoHall(THREE, opts = {}) {
   const { casino, onStatus = () => {} } = opts;
   const RB = opts.RoundedBoxGeometry;
@@ -465,23 +485,26 @@ export function createCasinoHall(THREE, opts = {}) {
     colliders.push({ min: [x - hw, y0, z - hd], max: [x + hw, y1, z + hd] });
 
   // ---------- 紋理與材質 ----------
+  const G0 = Boolean(opts.gilded);
   const marbleTex = canvasTex(THREE, drawMarble, 1024, 1024, { repeat: [W / 8, D / 8] });
   const woodTex = canvasTex(THREE, drawWood, 512, 512);
   const wallTex = canvasTex(THREE, drawWallpaper, 512, 512);
   const wainscotTex = canvasTex(THREE, drawWainscot, 512, 256);
-  const ceilTex = canvasTex(THREE, drawCeiling, 512, 512, { repeat: [6.5, 5] });
+  const ceilTex = canvasTex(THREE, G0 ? drawCofferDark : drawCeiling, 512, 512, { repeat: [6.5, 5] });
   const carpetTex = canvasTex(THREE, drawCarpet, 512, 1024, { clamp: true });
   const curtainTex = canvasTex(THREE, drawCurtain, 256, 512, { repeat: [2, 1] });
-  const windowTex = canvasTex(THREE, drawWindow, 256, 512, { clamp: true });
+  const windowTex = canvasTex(THREE, G0 ? drawStained : drawWindow, 256, 512, { clamp: true });
   const fluteTex = canvasTex(THREE, drawFlute, 256, 256, { repeat: [10, 1] });
   const glowTex = canvasTex(THREE, drawGlow, 128, 128, { clamp: true });
-  const gold = M(0xd4af37, .27, .95), goldBright = M(0xf0c75e, .2, 1, { emissive: 0x664d00, emissiveIntensity: .3 });
-  const brass = M(0xb08d3e, .36, .9), bronze = M(0x6e5426, .45, .85);
-  const cream = M(0xf1e6c8, .58), ivory = M(0xfdf6e3, .35), marbleDark = M(0x2a1c20, .28, .12);
-  const woodDark = MT(woodTex, 0x5b3a1e, .48), woodMid = MT(woodTex, 0x7a5230, .52, 0, { color: woodTex ? 0xd8b490 : 0x7a5230 });
-  const leather = M(0x6e1423, .5), velvet = M(0x7a1220, .92);
-  const curtainMat = MT(curtainTex, 0x7a1220, .92, 0, { side: THREE.DoubleSide ?? 2 });
-  const fluteMat = MT(fluteTex, 0xe8ddc2, .5, 0, fluteTex ? { bumpMap: fluteTex, bumpScale: .6 } : {});
+  // opts.gilded：與地下鬥技場共用的黑漆描金材質組（gilded-materials.js）；沒給就用本檔原本的配色（測試與獨立預覽）
+  const G = opts.gilded ?? null, tiled = (geo, u, v) => { const a = geo.attributes?.uv; if (G && a) for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return geo; };
+  const gold = G?.gold ?? M(0xd4af37, .27, .95), goldBright = G?.gold ?? M(0xf0c75e, .2, 1, { emissive: 0x664d00, emissiveIntensity: .3 });
+  const brass = G?.goldSoft ?? M(0xb08d3e, .36, .9), bronze = G?.goldSoft ?? M(0x6e5426, .45, .85);
+  const cream = G?.goldSoft ?? M(0xf1e6c8, .58), ivory = M(0xfdf6e3, .35), marbleDark = G?.ink ?? M(0x2a1c20, .28, .12);
+  const woodDark = G?.lacquer ?? MT(woodTex, 0x5b3a1e, .48), woodMid = G?.cinnabar ?? MT(woodTex, 0x7a5230, .52, 0, { color: woodTex ? 0xd8b490 : 0x7a5230 });
+  const leather = G?.wine ?? M(0x6e1423, .5), velvet = G?.wine ?? M(0x7a1220, .92);
+  const curtainMat = G?.velvet ?? MT(curtainTex, 0x7a1220, .92, 0, { side: THREE.DoubleSide ?? 2 });
+  const fluteMat = G?.lacquer ?? MT(fluteTex, 0xe8ddc2, .5, 0, fluteTex ? { bumpMap: fluteTex, bumpScale: .6 } : {});
   const glassMat = M(0xcfe8ff, .06, .1, { transparent: true, opacity: .18, depthWrite: false });
   const flameMat = M(0xffd98a, .3, 0, { emissive: 0xffa63d, emissiveIntensity: 2.6, transparent: true, opacity: .96 });
   const crystalMat = M(0xfff2d8, .08, .15, { emissive: 0xffdf9e, emissiveIntensity: .45, transparent: true, opacity: .82 });
@@ -508,7 +531,7 @@ export function createCasinoHall(THREE, opts = {}) {
   };
 
   // ---------- 地面：大理石棋盤＋紅毯＋光池 ----------
-  const floor = add(new THREE.PlaneGeometry(W, D), MT(marbleTex, 0xe9e2d0, .16, .08, { envMapIntensity: .9, side: THREE.DoubleSide ?? 2 }), 0, 0, 0);
+  const floor = add(tiled(new THREE.PlaneGeometry(W, D), W / 9, D / 9), G?.obsidian ?? MT(marbleTex, 0xe9e2d0, .16, .08, { envMapIntensity: .9, side: THREE.DoubleSide ?? 2 }), 0, 0, 0);
   floor.rotation.x = -Math.PI / 2; floor.castShadow = false;
   const carpet = add(new THREE.PlaneGeometry(4.4, D - 2), MT(carpetTex, 0x8b1e2d, .94), 0, .02, 0);
   carpet.rotation.x = -Math.PI / 2; carpet.castShadow = false; carpet.receiveShadow = true;
@@ -521,18 +544,18 @@ export function createCasinoHall(THREE, opts = {}) {
   const wallPlane = (len, x, z, ry) => {
     const tex = wallTex ? wallTex.clone() : null;
     if (tex) { tex.repeat.set(len / 4, H / 4); tex.needsUpdate = true; }
-    const m = add(new THREE.PlaneGeometry(len, H), MT(tex, 0x0f5132, .82, 0, { side: THREE.DoubleSide ?? 2 }), x, H / 2, z);
+    const m = add(tiled(new THREE.PlaneGeometry(len, H), len / 3.2, H / 3.2), G?.cinnabar ?? MT(tex, 0x0f5132, .82, 0, { side: THREE.DoubleSide ?? 2 }), x, H / 2, z);
     m.rotation.y = ry; m.castShadow = false; return m;
   };
   wallPlane(W, 0, -D / 2, 0); wallPlane(W, 0, D / 2, Math.PI);
   wallPlane(D, W / 2, 0, -Math.PI / 2); wallPlane(D, -W / 2, 0, Math.PI / 2);
-  const ceil = add(new THREE.PlaneGeometry(W, D), MT(ceilTex, 0xf1e5c9, .85, 0, { side: THREE.DoubleSide ?? 2 }), 0, H, 0);
+  const ceil = add(new THREE.PlaneGeometry(W, D), MT(ceilTex, 0xf1e5c9, G0 ? .4 : .85, 0, { side: THREE.DoubleSide ?? 2 }), 0, H, 0);
   ceil.rotation.x = Math.PI / 2; ceil.castShadow = false;
   const wallTrim = (len, x, z, ry) => {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; group.add(g);
     const wTex = wainscotTex ? wainscotTex.clone() : null;
     if (wTex) { wTex.repeat.set(len / 2.6, 1); wTex.needsUpdate = true; }
-    add(box(len, 1.1, .09), MT(wTex, 0x5b3a1e, .5), 0, .55, .05, g).castShadow = false; // 護牆板
+    add(tiled(box(len, 1.1, .09), len / 1.1, 1), G?.nacre ?? MT(wTex, 0x5b3a1e, .5), 0, .55, .05, g).castShadow = false; // 護牆板
     add(box(len, .1, .16), gold, 0, 1.15, .07, g); // 金腰線（椅牆線）
     add(box(len, .24, .13), marbleDark, 0, .12, .06, g); // 踢腳板
     add(box(len, .07, .07), gold, 0, 2.6, .04, g); // 畫框金線
@@ -558,7 +581,7 @@ export function createCasinoHall(THREE, opts = {}) {
     return geo;
   };
   const windowMat = MT(windowTex, 0xffe9b0, .4, 0, windowTex
-    ? { transparent: true, alphaTest: .35, emissive: 0xffdf9e, emissiveMap: windowTex, emissiveIntensity: .95 } : { emissive: 0xffc46b, emissiveIntensity: .55 });
+    ? { transparent: true, alphaTest: .35, emissive: 0xffdf9e, emissiveMap: windowTex, emissiveIntensity: G0 ? .5 : .95 } : { emissive: 0xffc46b, emissiveIntensity: .55 });
   const makeWindow = (x, z, ry) => {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; group.add(g);
     const glass = add(new THREE.PlaneGeometry(2.2, 3.6), windowMat, 0, 4.6, .04, g);
@@ -584,6 +607,16 @@ export function createCasinoHall(THREE, opts = {}) {
   };
   for (const wx of [-9.2, -4.6, 4.6, 9.2]) { makeWindow(wx, -D / 2 + .02, 0); makeWindow(wx, D / 2 - .02, Math.PI); }
   for (const wz of [-4.5, 4.5]) { makeWindow(W / 2 - .02, wz, -Math.PI / 2); makeWindow(-W / 2 + .02, wz, Math.PI / 2); }
+
+  // ---------- 往地下鬥技場的樓梯口（西牆，兩根列柱之間） ----------
+  { const g = new THREE.Group(); g.position.set(-W / 2 + .06, 0, ARENA_STAIR.z); g.rotation.y = Math.PI / 2; group.add(g);
+    add(box(2.1, 2.9, .06), M(0x050203, .9), 0, 1.45, .03, g).castShadow = false; // 門洞暗部
+    for (let i = 0; i < 5; i++) add(box(1.96 - i * .13, .07, .05), i % 2 ? gold : brass, 0, .1 + i * .19, .08, g).castShadow = false; // 往下的階緣，越遠越窄
+    for (const s of [-1, 1]) { add(box(.42, .3, .5), marbleDark, s * 1.32, .15, .26, g); latheAdd([[.19, 0], [.19, .08], [.14, .16], [.13, 2.3], [.19, 2.42], [.21, 2.55]], fluteMat, s * 1.32, .3, .26, g, 16); add(box(.46, .16, .46), gold, s * 1.32, 2.93, .26, g);
+      const d = add(new THREE.PlaneGeometry(.62, 2.7), curtainMat, s * .84, 1.6, .14, g); d.rotation.z = -s * .1; d.castShadow = false; add(sph(.12, 12), flameMat, s * 1.32, 3.18, .26, g).castShadow = false; glowSprite(-W / 2 + .4, 3.2, ARENA_STAIR.z - s * 1.32, 1.3, .3); }
+    add(tor(1.02, .12, Math.PI), gold, 0, 2.62, .14, g); add(box(3.2, .2, .6), marbleDark, 0, 3.1, .28, g); add(box(3.3, .07, .66), gold, 0, 3.23, .28, g);
+    const st = add(new THREE.PlaneGeometry(1.9, .42), MT(canvasTex(THREE, drawSign('地下鬥技場', 'THE UNDERCROFT ARENA'), 768, 176, { clamp: true }), 0x5f1220, .5), 0, 3.5, .2, g); st.castShadow = false; add(box(2.02, .52, .08), gold, 0, 3.5, .14, g);
+    interactables.push({ id: 'arena-down', label: 'E 下樓到地下鬥技場', pos: [-W / 2 + 1.7, 1, ARENA_STAIR.z], action: () => onStatus('go-arena') }); }
 
   // ---------- 列柱：凹槽柱身＋柱礎＋柱頭 ----------
   for (const sx of [-9, 9]) for (const sz of [-6, 0, 6]) {
@@ -636,7 +669,7 @@ export function createCasinoHall(THREE, opts = {}) {
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; crystalXforms.push({ p: [lx + Math.cos(a) * .27, 5.98, lz + Math.sin(a) * .27], s: [1, 1.3, 1] }); }
     crystalXforms.push({ p: [lx, 5.78, lz], s: [1.9, 3.1, 1.9] }); // 中央大墜
     glowSprite(lx, 6.55, lz, 5.2, .3);
-    const pl = new THREE.PointLight(0xffc98a, 20, 17, 1.8); pl.position.set(lx, 6.15, lz); group.add(pl);
+    const pl = new THREE.PointLight(G0 ? 0xffb666 : 0xffc98a, G0 ? 62 : 20, G0 ? 19 : 17, 1.8); pl.position.set(lx, 6.15, lz); group.add(pl);
     flickers.push({ light: pl, base: 20, phase });
   };
   makeChandelier(-6, -2, 0); makeChandelier(0, -2, 2.1); makeChandelier(6, -2, 4.2);
