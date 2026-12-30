@@ -1781,9 +1781,9 @@ const SKY_TIMES = {
 };
 let skyLiveTimer = null;
 function applySkyTime(mode, opts = {}) {
-  let key = mode, liveHour = null;
+  let key = mode;
   if (mode === 'live') {
-    const h = liveHour = (new Date().getUTCHours() + 9) % 24 + new Date().getUTCMinutes() / 60; // 塔鐘 JST
+    const h = (new Date().getUTCHours() + 9) % 24 + new Date().getUTCMinutes() / 60; // 塔鐘 JST
     key = h < 5 || h >= 19 ? 'night' : h < 10.5 ? 'morning' : h < 16 ? 'noon' : 'golden';
     clearInterval(skyLiveTimer);
     skyLiveTimer = setInterval(() => { if (state.skyTime === 'live') applySkyTime('live', { quiet: true }); }, 60000);
@@ -1813,22 +1813,15 @@ function applySkyTime(mode, opts = {}) {
   terrainFx.setNight(p.night);
   applyEnvIntensity(p.env);
   if (sharedSky.ready) {
-    if (mode === 'live' && (key === 'golden' || key === 'morning')) {
-      // live 常夏鎖夏至日期、保留即時 JST 小時：冬季 16-19 時真實太陽已落下，
-      // sync() 會黑夜星空配暖地面 preset；清晨 5-7 時同理天未亮配早上 preset。
-      // 鎖 6/21 後傍晚全程黃昏、清晨已天亮，與真實日落脫鉤是常夏層取捨。
-      const y = new Date(Date.now() + 9 * 3600e3).getUTCFullYear();
-      sharedSky.clock.setDate?.(y, 6, 21); sharedSky.clock.setHours?.(liveHour);
-    }
-    else if (mode === 'live') sharedSky.clock.sync();
+    if (mode === 'live') sharedSky.clock.sync();
     else if (key === 'golden') {
       // 常夏層黃昏鎖夏至日期：共用天空照真實日期算太陽位置，冬季 17.8 時太陽早已落下，
       // 只 setHours 會得到星空黑夜配暖地面（2026-12-30 實測）。鎖 6/21 同時刻才是 golden hour。
       const y = new Date().getFullYear();
       sharedSky.clock.setDate?.(y, 6, 21); sharedSky.clock.setHours?.(p.hour);
     } else {
-      const now = new Date(Date.now() + 9 * 3600e3); // 其餘時段還原今日 JST 日期（setDate 以 JST 日曆解讀，用本地日會差一天），避免黃昏夏至殘留到夜晚月相
-      sharedSky.clock.setDate?.(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate());
+      const now = new Date(); // 其餘時段還原今日日期，避免黃昏夏至殘留到夜晚月相
+      sharedSky.clock.setDate?.(now.getFullYear(), now.getMonth() + 1, now.getDate());
       sharedSky.clock.setHours?.(p.hour);
     }
   }
