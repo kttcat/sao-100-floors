@@ -614,8 +614,9 @@ import { buildFriendlyAnimals } from './friendly-animals.js';
 import { buildDistant } from './distant.js';
 import { createBootMarks, createBootQueue } from './boot-marks.js';
 import { buildSecondCity, buildPortal, buildFerryBoat, secondCityHeightAt, inSecondCityWalkable, CITY2_COLLIDERS, CITY2_LOOKOUT, CITY2_PORTAL, MAIN_PORTAL, MAIN_PORT, CITY2_PORT, LECTIO_INN, LECTIO_MARKET, LECTIO_LABOUR } from './second-city.js'; // 外圈遠景融合層（與地圖同源 blockout）
-import { buildTribula, tribulaHeightAt, inTribulaWalkable, TRIBULA_COLLIDERS, TRIBULA_RUMOURS } from './tribula.js'; // Tribula 非安全區村落＋傳聞事件
-import { buildWaystation, waystationHeightAt, inWaystationWalkable, WAYSTATION_CIRCLE_COLLIDERS, WAYSTATION_BOX_COLLIDERS, DISCOVERY_POINTS, createDiscoveryRecord } from './waystation.js'; // 山路驛站：舊遠景聚落轉生活功能區＋探索發現紀錄
+import { createWorldHeight } from './world-height.js'; // 地面高度合成（主地形→萊克西奧→特里布拉→驛站）
+import { buildTribula, inTribulaWalkable, TRIBULA_COLLIDERS, TRIBULA_RUMOURS } from './tribula.js'; // Tribula 非安全區村落＋傳聞事件
+import { buildWaystation, inWaystationWalkable, WAYSTATION_CIRCLE_COLLIDERS, WAYSTATION_BOX_COLLIDERS, DISCOVERY_POINTS, createDiscoveryRecord } from './waystation.js'; // 山路驛站：舊遠景聚落轉生活功能區＋探索發現紀錄
 import { buildBudHares } from './bud-hare.js'; // 芽角兔（生物庫試接包，懶載入）
 import { EXPLORE_VIEWPOINT, EXPLORE_INTEL, createExplorationLoop } from './exploration.js'; // 探索最小驗證：觀景點點亮情報點（零數值）
 import { buildTerrain, ALLEYS, OUTER_HOUSES } from './terrain.js';
@@ -902,14 +903,15 @@ buildLifeProps(THREE, scene, createGeometryBaker); // 生活小物：窗框／�
 buildTerrainTerraces(THREE, mat, mesh, scene, createGeometryBaker); // 三層高差：護岸石階＋台地環＋賭場台階
 // 地形場：脊線→排水→沉積→裂縫，heightAt 單一真相源；核心台地壓平不動玩法。
 bootMarks.mark('buildTerrain-start');
+const worldHeight = createWorldHeight(); // 地面高度單一真相：畫面、走路、傳送落點都讀它
 const terrainFx = buildTerrain(THREE, scene, {
-  eco: ecoMode,
+  eco: ecoMode, surfaceAt: worldHeight.terrainMeshAt, groundAt: worldHeight.heightAt,
   debugField: new URLSearchParams(location.search).get('terrain'),
 });
 bootMarks.mark('buildTerrain-end');
-const cachedTerrainHeightAt = (() => { const cache = new Map(); const raw = terrainFx.heightAt; return (x, z) => { const k = x + ',' + z; let h = cache.get(k); if (h === undefined) { if (cache.size > 8192) cache.clear(); h = raw(x, z); cache.set(k, h); } return h; }; })(); window.__f007Terrain = terrainFx; // heightAt 快取包裝：每幀同座標多次呼叫只算一次（精確座標鍵、值不變、上限清空防無界成長）；驗收用：seed／heightAt／stats
+const cachedTerrainHeightAt = (() => { const cache = new Map(); const raw = worldHeight.heightAt; return (x, z) => { const k = x + ',' + z; let h = cache.get(k); if (h === undefined) { if (cache.size > 8192) cache.clear(); h = raw(x, z); cache.set(k, h); } return h; }; })(); window.__f007Terrain = terrainFx; window.__f007World = worldHeight; // heightAt 快取包裝：每幀同座標多次呼叫只算一次（精確座標鍵、值不變、上限清空防無界成長）；驗收用：seed／heightAt／stats
 // Lectio 萊克西奧主城（維護者拍板擴可走世界）：海岸山城＋盤山路＋傳送門/渡船雙向；instanced 合批，calls 增量小。
-const secondCity = buildSecondCity(THREE, scene, { eco: ecoMode, mainHeightAt: cachedTerrainHeightAt,
+const secondCity = buildSecondCity(THREE, scene, { eco: ecoMode, surfaceAt: worldHeight.lectioMeshAt,
   scheduler: (fn) => bootQueue.push(function* () { fn(); yield; }) }); // 分批建構：boot generator 佇列，runBoot 預算推進
 bootMarks.mark('secondCity-end');
 // 探索最小驗證：觀景石碑常駐（站位提示），情報金菱點亮前隱藏（地圖無圖標、場景無標記、不可互動）。
@@ -931,10 +933,10 @@ const exploreMarkers = (() => {
 window.__F007_EXPLORE__ = { state: () => exploreLoop.state(), record: () => exploreLoop.record(),
   viewpoint: EXPLORE_VIEWPOINT, intel: EXPLORE_INTEL };
 // Tribula 特里布拉（西北非安全區村落）：步行之字山路抵達、無傳送門；傳聞事件純敘事。
-const tribula = buildTribula(THREE, scene, { eco: ecoMode, mainHeightAt: cachedTerrainHeightAt });
+const tribula = buildTribula(THREE, scene, { eco: ecoMode, mainHeightAt: worldHeight.belowTribula });
 bootMarks.mark('tribula-end');
 // 山路驛站：之字山路旁舊遠景藍白圓屋群轉生活功能區（主屋休息/水井/補給棚/路牌/探索）
-const waystation = buildWaystation(THREE, scene, { eco: ecoMode, mainHeightAt: cachedTerrainHeightAt });
+const waystation = buildWaystation(THREE, scene, { eco: ecoMode, mainHeightAt: worldHeight.belowWaystation });
 bootMarks.mark('waystation-end');
 const discovery = createDiscoveryRecord((() => { try { return localStorage; } catch { return null; } })());
 const mainPortal = buildPortal(THREE, MAIN_PORTAL.x, 0.4, MAIN_PORTAL.z, Math.PI / 2); // 出生點東側，不擋出生朝向/移動
@@ -946,7 +948,7 @@ scene.add(mainPortal);
 }
 function teleportTo(x, z, yaw, msg) {
   bootQueue.drain(); secondCity.ensureBuilt(); // 未建區傳送前同步補完，碰撞先行＋幾何不缺席
-  const land = findFreeLanding(x, z); explore.pos.set(land[0], 1.7 + Math.max(0, secondCityHeightAt(land[0], land[1])), land[1]);
+  const land = findFreeLanding(x, z); explore.pos.set(land[0], 1.7 + worldHeight.walkAt(land[0], land[1]), land[1]);
   explore.yaw = yaw; explore.vy = 0; explore.jumpY = 0; explore.grounded = true; camSnap = true;
   setStatus(msg); beep(660, .18);
 }
@@ -1544,11 +1546,8 @@ function updateExplore(dt) {
     ? 4 + Math.min(1, (-64.4 - explore.pos.z) / 1.75) * .81 : 0;
   const platformTop = Math.abs(explore.pos.x) < FRONT_STAIR.halfW && explore.pos.z <= -64 && explore.pos.z > -66.15 ? 4 : 0; // 高台頂全寬地面，唔跌入台體
   const stair = Math.max(stairY ?? 0, threshold, platformTop);
-  // 落地貼地：核心台地 heightAt=-0.18 為基準，地形起伏以 +0.18 歸零後與大道/棧道/石階取高。
-  const terrainLift = chamberOpen ? 0 : Math.max(0, (cachedTerrainHeightAt(explore.pos.x, explore.pos.z) ?? -0.18) + 0.18,
-    inSecondCityWalkable(explore.pos.x, explore.pos.z) ? secondCityHeightAt(explore.pos.x, explore.pos.z) : 0,
-    inTribulaWalkable(explore.pos.x, explore.pos.z) ? tribulaHeightAt(explore.pos.x, explore.pos.z, cachedTerrainHeightAt(explore.pos.x, explore.pos.z) ?? null) : 0,
-    inWaystationWalkable(explore.pos.x, explore.pos.z) ? waystationHeightAt(explore.pos.x, explore.pos.z, cachedTerrainHeightAt(explore.pos.x, explore.pos.z) ?? null) : 0);
+  // 落地貼地：地面高度只問 worldHeight，再與大道／棧道／石階取高（原本四套高度取最大值，交界處浮空）。
+  const terrainLift = chamberOpen ? 0 : worldHeight.walkAt(explore.pos.x, explore.pos.z);
   const inCasinoHall = hallInside; const groundEyeY = inTower ? TOWER_TOP.floorY + 1.7 : inCasinoHall ? HALL.cy + 1.7 : chamberOpen ? -16.8 : 1.7 + Math.max(onAvenue ? .55 : 0, onBoardwalk ? .4 : 0, stair, terrainLift);
   if (!explore.grounded) {
     explore.vy -= JUMP.gravity * dt;

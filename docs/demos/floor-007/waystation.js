@@ -14,7 +14,7 @@
 // 皆展示級 PBR，單件吃掉手機預算大半；creature-library ACL 為生物庫，
 // 無建築。沿用本層程序化 paper() 等價實作，instanced 合批。
 
-import { curveRoad } from './second-city.js'; // 曲線路心單一實作（單向依賴）
+import { curveRoad, city2RoadInfo } from './second-city.js'; // 曲線路心單一實作（單向依賴）
 
 export const WAYSTATION = { name: 'Mountain Waystation', name_zh: '山路驛站', center: [128, -118], plazaY: 1.5 };
 // 支路控制點：起點落在之字山路曲線路心（133.2,-85.1，路面 y5.9），
@@ -62,14 +62,18 @@ function stationBase(x, z) {
   if (plazaD < 13) h = lerp(h, WAYSTATION.plazaY, 1 - smoothstep(8, 13, plazaD));
   return h;
 }
+// 本區面片範圍與漸入權重（world-height.js 合成用；權重 0 處完全等於底層地形）
+export const WAYSTATION_PATCH = { x0: 88, x1: 168, z0: -148, z1: -76 };
+export function waystationMaskAt(x, z) {
+  const m = Math.max(1 - smoothstep(0.92, 1.3, ellipseE(x, z)), 1 - smoothstep(6, 13, waystationBranchInfo(x, z).d));
+  return m > 0 ? m * smoothstep(3, 8, city2RoadInfo(x, z).d) : 0; // 主山路優先：驛站漸變層不把路面往下拉
+}
 export function waystationHeightAt(x, z, mainH = null) {
   const branch = waystationBranchInfo(x, z);
   let h = stationBase(x, z);
   if (branch.d < 10) h = lerp(h, branch.y, 1 - smoothstep(3.0, 10, branch.d));
-  const e = ellipseE(x, z);
-  const mask = Math.max(1 - smoothstep(0.92, 1.3, e), 1 - smoothstep(6, 13, branch.d));
   if (mainH === null) return h;
-  return lerp(mainH, h, mask);
+  return lerp(mainH, h, waystationMaskAt(x, z));
 }
 export function inWaystationWalkable(x, z) {
   return ellipseE(x, z) < 1.02 || waystationBranchInfo(x, z).d < 7.5;
@@ -178,7 +182,7 @@ export function buildWaystation(THREE, scene, { eco = false, mainHeightAt = null
 
   // ── 地形 patch：橄欖/乾草、支路與廣場塵土，邊緣漸入主地形 ──
   {
-    const X0 = 88, X1 = 168, Z0 = -148, Z1 = -76, SX = eco ? 64 : 104, SZ = eco ? 58 : 94;
+    const { x0: X0, x1: X1, z0: Z0, z1: Z1 } = WAYSTATION_PATCH, SX = eco ? 64 : 104, SZ = eco ? 58 : 94;
     const geo = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, SX, SZ);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;

@@ -67,14 +67,17 @@ function villageBase(x, z) {
   return h;
 }
 // 高度單一真相源：村內/路廊用村基與路面，邊緣漸入主地形（mainH 由 index 傳入）
+// 本區面片範圍與漸入權重（world-height.js 合成用；權重 0 處完全等於底層地形）
+export const TRIBULA_PATCH = { x0: -148, x1: -48, z0: -132, z1: -58 };
+export function tribulaMaskAt(x, z) {
+  return Math.max(1 - smoothstep(0.92, 1.28, ellipseE(x, z)), 1 - smoothstep(6, 13, tribulaPathInfo(x, z).d));
+}
 export function tribulaHeightAt(x, z, mainH = null) {
   const path = tribulaPathInfo(x, z);
   let h = villageBase(x, z);
   if (path.d < 10) h = lerp(h, path.y, 1 - smoothstep(3.0, 10, path.d));
-  const e = ellipseE(x, z);
-  const mask = Math.max(1 - smoothstep(0.92, 1.28, e), 1 - smoothstep(6, 13, path.d));
   if (mainH === null) return h;
-  return lerp(mainH, h, mask);
+  return lerp(mainH, h, tribulaMaskAt(x, z));
 }
 export function inTribulaWalkable(x, z) {
   return ellipseE(x, z) < 1.02 || tribulaPathInfo(x, z).d < 9;
@@ -167,7 +170,7 @@ export function buildTribula(THREE, scene, { eco = false, mainHeightAt = null } 
 
   // ── 村基＋山路地形 patch：乾草/橄欖色、坡面岩土、路緣塵土 ──
   {
-    const X0 = -148, X1 = -48, Z0 = -132, Z1 = -58, SX = eco ? 84 : 132, SZ = eco ? 62 : 98;
+    const { x0: X0, x1: X1, z0: Z0, z1: Z1 } = TRIBULA_PATCH, SX = eco ? 84 : 132, SZ = eco ? 62 : 98;
     const geo = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, SX, SZ);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;

@@ -281,8 +281,11 @@ export function createTerrainField(seed = TERRAIN_SEED) {
 }
 
 // ---- Three.js 建構（scatter 全 InstancedMesh）----
-export function buildTerrain(THREE, scene, { eco = false, debugField = null } = {}) {
+// surfaceAt：本面片頂點高；groundAt：散佈物落地高（皆由 world-height.js 提供，未傳則用主地形）。
+// 取樣與篩選仍讀主地形場，種子序列與散佈位置不變，只改落地高度。
+export function buildTerrain(THREE, scene, { eco = false, debugField = null, surfaceAt = null, groundAt = null } = {}) {
   const field = createTerrainField(TERRAIN_SEED);
+  const grounded = (x, z, f) => (groundAt ? { ...f, height: groundAt(x, z, f.height) } : f);
   const group = new THREE.Group();
   group.name = 'terrain-f007';
   scene.add(group);
@@ -300,7 +303,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null } = 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     const f = field.fieldsAt(x, z);
-    pos.setY(i, f.height);
+    pos.setY(i, surfaceAt ? surfaceAt(x, z, f.height) : f.height);
     moistureAttr[i] = f.moisture;
     if (debugField) {
       const v = clamp01(f[debugField] ?? 0);
@@ -361,7 +364,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null } = 
       const x = (rng() - 0.5) * 320, z = (rng() - 0.5) * 320 - 10;
       const f = field.fieldsAt(x, z);
       const slope = field.slopeAt(x, z);
-      if (accept(x, z, f, slope)) pts.push({ x, z, f, slope, rot: rng() * Math.PI * 2, s: 0.75 + rng() * 0.7 });
+      if (accept(x, z, f, slope)) pts.push({ x, z, f: grounded(x, z, f), slope, rot: rng() * Math.PI * 2, s: 0.75 + rng() * 0.7 });
     }
     return pts;
   }
@@ -464,7 +467,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null } = 
       const steps = Math.max(2, Math.round(Math.hypot(bx - ax, bz - az) / 3.2));
       for (let k = 0; k < steps; k++) {
         const x = ax + (bx - ax) * k / steps, z = az + (bz - az) * k / steps;
-        slabPts.push({ x, z, h: field.heightAt(x, z), rot: Math.atan2(bx - ax, bz - az) });
+        slabPts.push({ x, z, h: grounded(x, z, field.fieldsAt(x, z)).height, rot: Math.atan2(bx - ax, bz - az) });
       }
     }
   }
@@ -929,7 +932,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null } = 
         || [[81, 32], [89, -11], [-81, 32], [-89, -11]].some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 10)) continue;
       const f = field.fieldsAt(x, z);
       const slope = field.slopeAt(x, z);
-      if (accept(x, z, f, slope)) pts.push({ x, z, f, slope, rot: vegRng() * Math.PI * 2, s: 0.75 + vegRng() * 0.7 });
+      if (accept(x, z, f, slope)) pts.push({ x, z, f: grounded(x, z, f), slope, rot: vegRng() * Math.PI * 2, s: 0.75 + vegRng() * 0.7 });
     }
     return pts;
   };
@@ -1078,7 +1081,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null } = 
       const x = (fillRng() - 0.5) * 330, z = (fillRng() - 0.5) * 330 - 8;
       const f = field.fieldsAt(x, z);
       const slope = field.slopeAt(x, z);
-      if (accept(x, z, f, slope)) pts.push({ x, z, f, slope, rot: fillRng() * Math.PI * 2, s: 0.7 + fillRng() * 0.9 });
+      if (accept(x, z, f, slope)) pts.push({ x, z, f: grounded(x, z, f), slope, rot: fillRng() * Math.PI * 2, s: 0.7 + fillRng() * 0.9 });
     }
     return pts;
   };
@@ -1092,7 +1095,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null } = 
   for (const b of buildings) {
     for (let k = 0; k < 3; k++) {
       const x = b.x + (fillRng() - 0.5) * 13, z = b.z + (fillRng() - 0.5) * 13;
-      patchPts.push({ x, z, f: field.fieldsAt(x, z), slope: 0, rot: fillRng() * Math.PI * 2, s: 0.8 + fillRng() });
+      patchPts.push({ x, z, f: grounded(x, z, field.fieldsAt(x, z)), slope: 0, rot: fillRng() * Math.PI * 2, s: 0.8 + fillRng() });
     }
   }
   const patchGeo = new THREE.CircleGeometry(1, 7);
@@ -1134,7 +1137,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null } = 
         const t = k / steps, side = fillRng() < 0.5 ? -1 : 1;
         const x = ax + (bx - ax) * t + side * (2.1 + fillRng() * 2.6);
         const z = az + (bz - az) * t + (fillRng() - 0.5) * 2.4;
-        tuftPts.push({ x, z, f: field.fieldsAt(x, z), slope: 0, rot: fillRng() * Math.PI * 2, s: 0.7 + fillRng() * 0.7 });
+        tuftPts.push({ x, z, f: grounded(x, z, field.fieldsAt(x, z)), slope: 0, rot: fillRng() * Math.PI * 2, s: 0.7 + fillRng() * 0.7 });
       }
     }
   }
