@@ -5,12 +5,13 @@
 // 供同機位比對走向/寬度/坡度感。數字（offset/寬度）為試作提案、待解凍，
 // 不宣稱定案；B 段終點（Volupta vs 中心 casino）未定，本段只做入口一段。
 // 不改賭場／抗火／Boss 數值；無旗標時 index 不載入本檔，逐字現行。
-// 目的地語義（uyu 定「主城=Lectio」）：新路通往主城 Lectio，止於傳送門
-// 廣場主城入口；舊路通往山城（海邊），續行上段之字路往瞭望塔。兩路起點
-// 同為主城外環 NE 分岔，終點分開——新路不再與舊路同端點標籤混淆。
+// 目的地語義（uyu 定「主城=Lectio」）：新路即商路、更平，通往主城
+// Lectio，止於傳送門廣場主城入口；舊路保留作山邊海邊的海防山路，
+// 通往山城（海邊），續行上段之字路往瞭望塔。兩路起點同為主城外環
+// NE 分岔，終點分開——新路不再與舊路同端點標籤混淆。
 export const ROAD_DESTINATIONS = {
-  newRoad: { label: '主城 Lectio', end: [248, -142] },       // 傳送門廣場主城入口
-  oldRoad: { label: '山城（海邊）', end: [255, -254] },     // 續行瞭望塔，海邊山城
+  newRoad: { label: '商路（新路）→ 主城 Lectio', end: [248, -142] }, // 傳送門廣場主城入口
+  oldRoad: { label: '舊路・海防山路 → 山城（海邊）', end: [255, -254] }, // 續行瞭望塔，海邊山城
 };
 
 export const ROAD_TRIAL = {
@@ -89,7 +90,12 @@ function makeSign(THREE, text, color) {
   const g = c.getContext('2d');
   g.fillStyle = 'rgba(20,18,14,0.82)'; g.fillRect(0, 0, 512, 128);
   g.strokeStyle = color; g.lineWidth = 6; g.strokeRect(4, 4, 504, 120);
-  g.fillStyle = '#f3ead8'; g.font = 'bold 52px sans-serif';
+  g.fillStyle = '#f3ead8';
+  let fontSize = 52; // 長標示（如海防山路）自動縮字，不截斷
+  g.font = `bold ${fontSize}px sans-serif`;
+  while (fontSize > 24 && g.measureText(text).width > 472) {
+    fontSize -= 2; g.font = `bold ${fontSize}px sans-serif`;
+  }
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 66);
   // depthTest on：路牌被牆/山體遮擋時不穿透顯示（depthWrite off 避免透明邊暈）。
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -127,23 +133,29 @@ export function buildRoadTrial(THREE, scene, road) {
     s.position.set(p[0], p[2] + dy, p[1]); s.name = 'road-trial-sign';
     scene.add(s); signs.push(s);
   };
-  addSign('新路 → 主城 Lectio', '#c9a227', seg[2]);
-  addSign('舊路 → 山城（海邊）', '#8fb7c9', oldSeg[2], 11);
+  addSign('商路（新路）→ 主城 Lectio', '#c9a227', seg[2]);
+  addSign('舊路・海防山路 → 山城（海邊）', '#8fb7c9', oldSeg[2], 11);
   addSign('主城 Lectio 入口', '#c9a227', seg[seg.length - 1]);
   const cont = road[Math.min(road.length - 1, oldSeg.length + 6)];
-  if (cont) addSign('山城（海邊）→', '#8fb7c9', cont);
+  if (cont) addSign('海防山路 → 山城（海邊）', '#8fb7c9', cont);
   return { mesh, signs, destinations: ROAD_DESTINATIONS, stats: routeStats(seg) };
 }
 
 // ── 商路一段（?road=caravan1）：Lectio 出口 → 遮陽驛站涼亭 ──
 // 資料先行（參考 floor-001/wilds 分法，只借機制）：路線/地標只寫座標
 // 資料，3D 與地圖共用；高度只問 caravanHeightAt，地面/路/涼亭/擺件
-// 落地同一真相。舊路（山城海邊山路）保留不動，本段沿新路南側走，
-// 西端接驛站支路口，涼亭落在驛站廣場南緣。數字為 fork 試作提案。
+// 落地同一真相。舊路（山邊海邊海防山路）保留不動，本段即商路新路、
+// 沿舊路南側走，西端接驛站支路口，涼亭落在驛站廣場南緣。
+// 降坡優化（uyu 定新路更平）：xy/端點/路長不變，只把高程按弧長均坡
+// 重分配（總落差 10.2m／183.4m），最大坡 13.42%→6.49%，明顯平於
+// 舊路入口段 9.57%。不壓到 5.9%：CLI critic 指出中段再降會沉入
+// 地形（實測東段路面低於地形最深 1.2m），6.49% 版中段只降
+// 0.1–0.8m、最深約 0.85m；路面與地形貼合仍待實機驗證（西端原已
+// 浮空 4–5.6m，屬既有問題）。數字為 fork 試作提案。
 export const CARAVAN_ROUTE = [
-  [248, -142, 14], [234, -116, 13.2], [216, -100, 12], [198, -84, 10.8],
-  [182, -92, 9.8], [164, -74, 8.6], [148, -66, 7.0], [136, -80, 5.8],
-  [128, -100, 4.4], [126, -104, 3.8],
+  [248, -142, 14], [234, -116, 13.06], [216, -100, 11.9], [198, -84, 10.62],
+  [182, -92, 9.46], [164, -74, 7.82], [148, -66, 6.67], [136, -80, 5.48],
+  [128, -100, 4.09], [126, -104, 3.8],
 ];
 export const CARAVAN_PAVILION = { x: 134, z: -99, y: 3.4, hw: 3.2, hd: 2.6 };
 export const CARAVAN_LANDMARKS = [
@@ -242,7 +254,7 @@ export function buildCaravan(THREE, scene) {
   roof.castShadow = true; roof.name = 'caravan-pavilion-roof'; group.add(roof);
   const sign = makeSign(THREE, '遮陽驛站', '#c9a227');
   sign.position.set(P.x, P.y + 6.4, P.z); group.add(sign);
-  const sign2 = makeSign(THREE, '商路 → Lectio', '#c9a227');
+  const sign2 = makeSign(THREE, '商路（新路）→ Lectio', '#c9a227');
   const e = caravanPointAt(4); sign2.position.set(e[0], e[2] + 6, e[1]); group.add(sign2);
   return { group, colliders, boxColliders, lengthMeters: CARAVAN_LENGTH,
     stats: routeStats(CARAVAN_ROUTE), landmarks: CARAVAN_LANDMARKS };
