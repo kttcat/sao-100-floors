@@ -134,3 +134,116 @@ export function buildRoadTrial(THREE, scene, road) {
   if (cont) addSign('山城（海邊）→', '#8fb7c9', cont);
   return { mesh, signs, destinations: ROAD_DESTINATIONS, stats: routeStats(seg) };
 }
+
+// ── 商路一段（?road=caravan1）：Lectio 出口 → 遮陽驛站涼亭 ──
+// 資料先行（參考 floor-001/wilds 分法，只借機制）：路線/地標只寫座標
+// 資料，3D 與地圖共用；高度只問 caravanHeightAt，地面/路/涼亭/擺件
+// 落地同一真相。舊路（山城海邊山路）保留不動，本段沿新路南側走，
+// 西端接驛站支路口，涼亭落在驛站廣場南緣。數字為 fork 試作提案。
+export const CARAVAN_ROUTE = [
+  [248, -142, 14], [234, -116, 13.2], [216, -100, 12], [198, -84, 10.8],
+  [182, -92, 9.8], [164, -74, 8.6], [148, -66, 7.0], [136, -80, 5.8],
+  [128, -100, 4.4], [126, -104, 3.8],
+];
+export const CARAVAN_PAVILION = { x: 134, z: -99, y: 3.4, hw: 3.2, hd: 2.6 };
+export const CARAVAN_LANDMARKS = [
+  { name: 'Lectio 出口', atMeters: 0 },
+  { name: '橄欖園', atMeters: 55 },
+  { name: '香料園', atMeters: 105 },
+  { name: '遮陽驛站涼亭', atMeters: 9999 }, // 夾到路線末端
+];
+const _caravanCum = [0];
+for (let i = 1; i < CARAVAN_ROUTE.length; i++)
+  _caravanCum.push(_caravanCum[i - 1] + Math.hypot(
+    CARAVAN_ROUTE[i][0] - CARAVAN_ROUTE[i - 1][0],
+    CARAVAN_ROUTE[i][1] - CARAVAN_ROUTE[i - 1][1]));
+export const CARAVAN_LENGTH = _caravanCum[_caravanCum.length - 1];
+export function caravanPointAt(meters) {
+  const s = Math.max(0, Math.min(CARAVAN_LENGTH, meters));
+  let i = 1; while (i < _caravanCum.length - 1 && _caravanCum[i] < s) i++;
+  const t = (s - _caravanCum[i - 1]) / Math.max(1e-6, _caravanCum[i] - _caravanCum[i - 1]);
+  const a = CARAVAN_ROUTE[i - 1], b = CARAVAN_ROUTE[i];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+// 單一 heightAt：路心高＋橫向緩降，路/牆/樹/涼亭/腳都問它。
+export function caravanHeightAt(x, z) {
+  let best = { d: Infinity, y: 0 };
+  for (let i = 0; i < CARAVAN_ROUTE.length - 1; i++) {
+    const [ax, az, ay] = CARAVAN_ROUTE[i], [bx, bz, by] = CARAVAN_ROUTE[i + 1];
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+    if (d < best.d) best = { d, y: ay + (by - ay) * t };
+  }
+  return best.y - Math.max(0, best.d - 2.6) * 0.12;
+}
+export function buildCaravan(THREE, scene) {
+  const group = new THREE.Group(); group.name = 'road-caravan1'; scene.add(group);
+  const colliders = [], boxColliders = [];
+  const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .95, flatShading: true });
+  // 冷白石路面 ribbon（貼 heightAt）
+  const pts = []; for (let s = 0; s <= CARAVAN_LENGTH; s += 3.2) pts.push(caravanPointAt(s));
+  pts.push(caravanPointAt(CARAVAN_LENGTH));
+  const pos = [], idx = [], half = 2.6;
+  pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    pos.push(p[0] - tz * half, p[2] + .12, p[1] + tx * half,
+             p[0] + tz * half, p[2] + .12, p[1] - tx * half);
+    if (i > 0) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const road = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    color: 0xe6dcc4, roughness: .95, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2 }));
+  road.receiveShadow = true; road.name = 'caravan-road'; group.add(road);
+  // 兩側矮白石牆＋棕櫚/橄欖交替（instanced，固定位置不冒出）
+  const wallAt = [], treeAt = [];
+  for (let s = 6; s < CARAVAN_LENGTH - 8; s += 7) {
+    const p = caravanPointAt(s), q = caravanPointAt(s + 2);
+    let tx = q[0] - p[0], tz = q[1] - p[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    for (const side of [-1, 1]) {
+      const x = p[0] - tz * 3.3 * side, z = p[1] + tx * 3.3 * side;
+      wallAt.push([x, caravanHeightAt(x, z), z, Math.atan2(tx, tz)]);
+    }
+    if (Math.round(s / 7) % 2 === 0) {
+      const side = Math.round(s / 14) % 2 ? 1 : -1;
+      const x = p[0] - tz * 5.2 * side, z = p[1] + tx * 5.2 * side;
+      treeAt.push([x, caravanHeightAt(x, z), z, Math.round(s / 14) % 2]);
+      colliders.push({ x, z, r: .55 }); // 擺件建立即登記碰撞
+    }
+  }
+  const dummy = new THREE.Object3D();
+  const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(.55, .8, 3.4), mat(0xf0e9d8), wallAt.length);
+  wallAt.forEach((w, i) => { dummy.position.set(w[0], w[1] + .4, w[2]); dummy.rotation.set(0, w[3], 0); dummy.updateMatrix(); walls.setMatrixAt(i, dummy.matrix); });
+  walls.castShadow = walls.receiveShadow = true; walls.frustumCulled = false; walls.name = 'caravan-walls'; group.add(walls);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.16, .24, 3.4, 6), mat(0x8a6a4a), treeAt.length);
+  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7, 0), mat(0x6d8f57), treeAt.length);
+  treeAt.forEach((t, i) => {
+    dummy.rotation.set(0, i * 1.7, t[3] ? .12 : 0);
+    dummy.position.set(t[0], t[1] + 1.7, t[2]); dummy.updateMatrix(); trunks.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(t[0], t[1] + (t[3] ? 4.1 : 3.6), t[2]);
+    dummy.scale.set(1, t[3] ? .55 : .8, 1); dummy.updateMatrix(); crowns.setMatrixAt(i, dummy.matrix);
+    dummy.scale.set(1, 1, 1);
+  });
+  trunks.castShadow = crowns.castShadow = true; trunks.frustumCulled = crowns.frustumCulled = false; group.add(trunks, crowns);
+  // 遮陽驛站涼亭：四柱＋陶土坡頂，柱登記碰撞，亭下可走
+  const P = CARAVAN_PAVILION;
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = P.x + sx * P.hw, z = P.z + sz * P.hd;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(.18, .22, 3, 8), mat(0xf0e9d8));
+    post.position.set(x, caravanHeightAt(x, z) + 1.5, z); post.castShadow = true; group.add(post);
+    colliders.push({ x, z, r: .4 });
+  }
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 1.8, 4), mat(0xb4653f));
+  roof.position.set(P.x, P.y + 3.9, P.z); roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true; roof.name = 'caravan-pavilion-roof'; group.add(roof);
+  const sign = makeSign(THREE, '遮陽驛站', '#c9a227');
+  sign.position.set(P.x, P.y + 6.4, P.z); group.add(sign);
+  const sign2 = makeSign(THREE, '商路 → Lectio', '#c9a227');
+  const e = caravanPointAt(4); sign2.position.set(e[0], e[2] + 6, e[1]); group.add(sign2);
+  return { group, colliders, boxColliders, lengthMeters: CARAVAN_LENGTH,
+    stats: routeStats(CARAVAN_ROUTE), landmarks: CARAVAN_LANDMARKS };
+}

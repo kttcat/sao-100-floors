@@ -912,8 +912,14 @@ const cachedTerrainHeightAt = (() => { const cache = new Map(); const raw = terr
 const secondCity = buildSecondCity(THREE, scene, { eco: ecoMode, mainHeightAt: cachedTerrainHeightAt,
   scheduler: (fn) => bootQueue.push(function* () { fn(); yield; }) }); // 分批建構：boot generator 佇列，runBoot 預算推進
 bootMarks.mark('secondCity-end');
-if (new URLSearchParams(location.search).get('road') === 'parallel1') {
-  import('./road-trial.js').then(m => { window.__roadTrial = m.buildRoadTrial(THREE, scene, CITY2_ROAD); });
+if (['parallel1', 'caravan1'].includes(new URLSearchParams(location.search).get('road'))) {
+  import('./road-trial.js').then(m => {
+    window.__roadTrial = m.buildRoadTrial(THREE, scene, CITY2_ROAD);
+    if (new URLSearchParams(location.search).get('road') === 'caravan1') {
+      window.__caravan = m.buildCaravan(THREE, scene); // 商路 Lectio 出口→遮陽驛站涼亭，舊路保留
+      colliders.push(...window.__caravan.colliders); // 擺件碰撞登記（涼亭柱/樹）
+    }
+  }).catch(e => console.warn('road trial load failed', e));
 }
 // 探索最小驗證：觀景石碑常駐（站位提示），情報金菱點亮前隱藏（地圖無圖標、場景無標記、不可互動）。
 // dev 傳送情報點同步新座標（dev-mode.js 與 main 保持一致，避免 add/add 衝突）
