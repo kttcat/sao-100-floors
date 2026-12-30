@@ -389,6 +389,9 @@ export const LECTIO_PLAIN = {
   coreE: .68, // 橢圓參數 e<coreE 全平建城面（約 101×61m，大道走廊除外）
   fieldE: .88, // coreE–fieldE 田野微起伏環
   seabedY: -2.4, // 岸坡降至海床（同山城 sheet 收邊）
+  // uyu 定：未做好的 3D 部分做成大海。平地橢圓外不留矩形 sheet 角/
+  // 未建地形，一律海面；海面橢圓比平地大一圈，岸坡入海自然交界。
+  seaY: -.05, seaRx: 160, seaRz: 109, // 海面（x -52..268、z -373..-155）
   // 東南門大道：東南岸 gateY 緩升至建城面，軸線 NW–SE 朝山城方向。
   avenue: { from: [162, -238], to: [96, -270], halfWidth: 3.6, gateY: 2.0, flatT: .55 },
 };
@@ -453,6 +456,10 @@ export function buildLectioPlain(THREE, scene) {
     col.push(...c);
   }
   for (let j = 0; j < SEG_Z; j++) for (let i = 0; i < SEG_X; i++) {
+    // 橢圓外未建區不鋪地形 sheet（矩形角作廢），交給下方海面。
+    const cx = x0 + (2 * P.rx * (i + .5)) / SEG_X;
+    const cz = z0 + (2 * P.rz * (j + .5)) / SEG_Z;
+    if (lectioPlainE(cx, cz) > 1.04) continue; // 海床環沉水面下，岸線不鋸齒
     const a = j * (SEG_X + 1) + i, b = a + 1, c = a + SEG_X + 1, d = c + 1;
     idx.push(a, c, b, b, c, d); // 朝上法線（z 向南）
   }
@@ -463,6 +470,15 @@ export function buildLectioPlain(THREE, scene) {
   const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: .97, flatShading: true }));
   ground.receiveShadow = true; ground.name = 'lectio-plain-ground'; group.add(ground);
+  // 大海：覆蓋平地周邊未建區（北/西/南外海、東至山城山腳），
+  // 岸坡在 seaY 附近入水，不留未完成地形塊。色取山城 midSea。
+  const sea = new THREE.Mesh(new THREE.CircleGeometry(1, 96),
+    new THREE.MeshStandardMaterial({ color: 0x2f84a3, transparent: true,
+      opacity: .88, roughness: .32, metalness: 0, depthWrite: false }));
+  sea.rotation.x = -Math.PI / 2;
+  sea.scale.set(P.seaRx, P.seaRz, 1); // 旋轉後 local y 對應 world z
+  sea.position.set(P.center[0], P.seaY, P.center[1]);
+  sea.name = 'lectio-plain-sea'; group.add(sea);
   // 中央廣場地標石（地形階段只標位置，建築後續票）：石環＋路牌。
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(9, 9.6, .35, 36),
     new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: .95, flatShading: true }));
@@ -473,6 +489,6 @@ export function buildLectioPlain(THREE, scene) {
   const gateAt = LECTIO_PLAIN_LANDMARKS[0].at;
   const gate = makeSign(THREE, 'Lectio 東南門', '#c9a227');
   gate.position.set(gateAt[0], lectioPlainHeightAt(gateAt[0], gateAt[1]) + 6, gateAt[1]); group.add(gate);
-  return { group, ground, plain: P, landmarks: LECTIO_PLAIN_LANDMARKS,
+  return { group, ground, sea, plain: P, landmarks: LECTIO_PLAIN_LANDMARKS,
     heightAt: lectioPlainHeightAt, segments: [SEG_X, SEG_Z] };
 }
