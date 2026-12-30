@@ -360,7 +360,104 @@ export function buildCaravan(THREE, scene) {
   sign.position.set(P.x, P.y + 6.4, P.z); group.add(sign);
   const sign2 = makeSign(THREE, '商路（新路）→ Lectio', '#c9a227');
   const e = caravanPointAt(4); sign2.position.set(e[0], e[2] + 6, e[1]); group.add(sign2);
-  return { group, colliders, boxColliders, lengthMeters: CARAVAN_LENGTH,
+  // 平地新 Lectio 地形同旗標預覽（商路之後改接西門；本票只建地形）。
+  const lectioPlain = buildLectioPlain(THREE, scene);
+  return { group, colliders, boxColliders, lectioPlain, lengthMeters: CARAVAN_LENGTH,
     stats: routeStats(CARAVAN_ROUTE), landmarks: CARAVAN_LANDMARKS,
     bridge: CARAVAN_BRIDGE, pavilion: CARAVAN_PAVILION };
+}
+
+// ── 平地新 Lectio 地形（uyu 定：新主城不在山上，先建地形）──
+// 現行山城（255,-205，台面 y3.5–51.5）改定位舊路終點山城（海邊）；
+// 新 Lectio 主城建於山城以南的東南海濱平地：主地形 mesh 東緣 x180
+// 以東、山城 sheet 南緣 z-129 以南現為海面（heightAt 實測 -2.4..-6.5），
+// 本 sheet 在此填出平地，商路（新路）之後改接西門，不再爬山城傳送門。
+// 資料先行：地形範圍/高度/地標只寫座標資料，3D 與地圖共用；高度只問
+// lectioPlainHeightAt，之後建築/路/角色腳同一真相。核心全平（建城面）、
+// 田野環微起伏、岸坡緩降入海、西門大道切坡入城。數字為 fork 試作提案，
+// 待 uyu 定案；不改舊路/山城/賭場數值，無旗標時 index 不載入本檔。
+export const LECTIO_PLAIN = {
+  center: [255, -64], rx: 78, rz: 46, // 平地橢圓（demo 米制，z 向南）
+  groundY: 3.4, // 建城面（同山城港區 y3.5 量級，商路西端涼亭面 3.4 齊平）
+  coreE: .68, // 橢圓參數 e<coreE 全平建城面（約 106×65m）
+  fieldE: .88, // coreE–fieldE 田野微起伏環
+  seabedY: -2.4, // 岸坡降至海床（同山城 sheet 收邊）
+  avenue: { z: -64, halfWidth: 3.6, fromX: 178, flatFromX: 226, gateY: 1.6 },
+};
+export const LECTIO_PLAIN_LANDMARKS = [
+  { name: 'Lectio 西門', at: [196, -64] },
+  { name: 'Lectio 中央廣場', at: [255, -64] },
+  { name: 'Lectio 東岸', at: [318, -64] },
+];
+const _smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function lectioPlainE(x, z) {
+  const P = LECTIO_PLAIN;
+  return Math.hypot((x - P.center[0]) / P.rx, (z - P.center[1]) / P.rz);
+}
+// 單一 heightAt：橢圓外回 null（非本平地，呼叫端用既有地形/海面）。
+export function lectioPlainHeightAt(x, z) {
+  const P = LECTIO_PLAIN, e = lectioPlainE(x, z);
+  if (e > 1) return null;
+  // 田野微起伏只在 core 外漸入，核心建城面嚴格全平。
+  const undulate = .3 * Math.sin(x * .045 + 1.3) * Math.cos(z * .06 - .7)
+    * _smooth(P.coreE, P.fieldE, e);
+  let h = P.groundY + undulate;
+  h += (P.seabedY - h) * _smooth(P.fieldE, 1, e); // 岸坡緩降入海
+  // 西門大道：西岸切坡入城，gateY 緩升至建城面（坡度見交付量測），
+  // 路廊內壓平、兩側漸入田野/岸坡，不留垂直切牆。
+  const A = P.avenue;
+  if (x >= A.fromX && x <= P.center[0] + 8) {
+    const profY = x >= A.flatFromX ? P.groundY
+      : A.gateY + (P.groundY - A.gateY) * _smooth(A.fromX, A.flatFromX, x);
+    const w = 1 - _smooth(A.halfWidth, A.halfWidth + 5.5, Math.abs(z - A.z));
+    h += (profY - h) * w;
+  }
+  return h;
+}
+export function inLectioPlain(x, z) { return lectioPlainE(x, z) < .92; }
+
+export function buildLectioPlain(THREE, scene) {
+  const P = LECTIO_PLAIN;
+  const group = new THREE.Group(); group.name = 'lectio-plain'; scene.add(group);
+  // 地面分塊每邊偶數段（驗收口徑）；頂點色分帶：建城面/田野/沙岸/海床/大道。
+  const SEG_X = 96, SEG_Z = 64;
+  const x0 = P.center[0] - P.rx, z0 = P.center[1] - P.rz;
+  const pos = [], col = [], idx = [];
+  const cCore = [.85, .79, .64], cField = [.48, .60, .35], cField2 = [.56, .65, .38];
+  const cSand = [.87, .80, .62], cSea = [.24, .42, .46], cAvenue = [.90, .85, .71];
+  for (let j = 0; j <= SEG_Z; j++) for (let i = 0; i <= SEG_X; i++) {
+    const x = x0 + (2 * P.rx * i) / SEG_X, z = z0 + (2 * P.rz * j) / SEG_Z;
+    const h = lectioPlainHeightAt(x, z) ?? P.seabedY;
+    pos.push(x, h, z);
+    const e = lectioPlainE(x, z);
+    let c = e < P.coreE ? cCore
+      : (Math.sin(x * .11) * Math.cos(z * .13) > 0 ? cField : cField2);
+    if (h < 1.1) c = cSand;
+    if (h < -.4) c = cSea;
+    if (Math.abs(z - P.avenue.z) < P.avenue.halfWidth && x >= P.avenue.fromX
+      && x <= P.center[0] + 8 && h > -.4) c = cAvenue;
+    col.push(...c);
+  }
+  for (let j = 0; j < SEG_Z; j++) for (let i = 0; i < SEG_X; i++) {
+    const a = j * (SEG_X + 1) + i, b = a + 1, c = a + SEG_X + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d); // 朝上法線（z 向南）
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .97, flatShading: true }));
+  ground.receiveShadow = true; ground.name = 'lectio-plain-ground'; group.add(ground);
+  // 中央廣場地標石（地形階段只標位置，建築後續票）：石環＋路牌。
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(9, 9.6, .35, 36),
+    new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: .95, flatShading: true }));
+  ring.position.set(P.center[0], P.groundY + .17, P.center[1]);
+  ring.receiveShadow = true; ring.name = 'lectio-plain-plaza'; group.add(ring);
+  const sign = makeSign(THREE, 'Lectio 主城（平地）', '#c9a227');
+  sign.position.set(P.center[0], P.groundY + 7, P.center[1]); group.add(sign);
+  const gate = makeSign(THREE, 'Lectio 西門', '#c9a227');
+  gate.position.set(196, lectioPlainHeightAt(196, -64) + 6, -64); group.add(gate);
+  return { group, ground, plain: P, landmarks: LECTIO_PLAIN_LANDMARKS,
+    heightAt: lectioPlainHeightAt, segments: [SEG_X, SEG_Z] };
 }
