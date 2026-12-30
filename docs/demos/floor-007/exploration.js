@@ -1,10 +1,10 @@
 // exploration.js — 第 7 層探索最小驗證：一觀景點＋一隱藏情報點（純邏輯，無 Three/DOM 依賴）
-// 迴圈：站上 港區山城最高階台地觀景點 → 地圖點亮情報點 → 走到巷弄末端取得情報。
+// 迴圈：站上 港區山城山脊觀景點 → 地圖點亮情報點 → 走到巷弄末端取得情報。
 // 情報零數值：只揭露賠率判讀提示並寫入本層發現紀錄；不改賠率、不發錢、不動經濟閉環。
 // 狀態只存本層鍵（共用探索存檔定案前不寫入）；已有自製互動/地圖沿用，不另造通用系統。
 
 export const EXPLORE_VIEWPOINT = {
-  id: 'lectio-viewpoint', x: 300, z: 19, r: 3.5,
+  id: 'lectio-viewpoint', x: 285, z: 0, r: 3.5,
   label_zh: '🔭 山城觀景點', label_en: '🔭 Harbour Hill Viewpoint',
 };
 export const EXPLORE_INTEL = {

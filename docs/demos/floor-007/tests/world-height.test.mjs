@@ -96,6 +96,8 @@ check('主城廣場維持 0', Math.abs(w.walkAt(0, 0)) < 1e-6 && Math.abs(w.walk
   const sees = (x, z, eye, tx, tz, ty) => { const n = 160; for (let i = 1; i < n; i++) { const t = i / n; if (w.surfaceAt(x + (tx - x) * t, z + (tz - z) * t) > eye + (ty - eye) * t) return false; } return true; };
   const top = LECTIO_CITY.y + LECTIO_TOWER.h, eye = (x, z) => w.walkAt(x, z) + 1.7;
   check('平原路、縱貫路看得到萊克西奧鐘塔', [[136, -90], [166, -90], [206, 18], [228, -54]].every(([x, z]) => sees(x, z, eye(x, z), LECTIO_TOWER.x, LECTIO_TOWER.z, top)));
+  { const { x, z } = EXPLORE_VIEWPOINT, e = eye(x, z);
+    check('觀景點同時看得到萊克西奧與主城', sees(x, z, e, LECTIO_CITY.x, LECTIO_CITY.z, LECTIO_CITY.y + 8) && sees(x, z, e, 0, 0, 6)); }
   check('萊克西奧南門看得到山城瞭望塔', sees(255, -100, eye(255, -100), HILL_LOOKOUT.x, HILL_LOOKOUT.z, HILL_LOOKOUT.y + 17));
 }
 console.log(failed ? `${failed} 項失敗` : '全部通過');

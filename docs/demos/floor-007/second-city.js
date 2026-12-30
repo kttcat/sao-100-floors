@@ -747,8 +747,10 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
         // 高擋土牆貼陡坡頂（t=bt+1.7）：原牆在 bt 中點、地形僅升一半，
         // 牆帽懸空 4m 成棕色浮板；移至坡頂後帽與上層台面齊平、牆身嵌坡。
         const wz = contourZ(x, bt + 1.7);
-        walls.push({ p: [x, lowerY + 2.1, wz], ry, s: [3.6, 11.8, 1.3], c: pick(stoneTints) });
-        caps.push({ p: [x, lowerY + CITY2_TERRACE_STEP + .18, wz], ry, s: [3.6, .36, 1.6], c: 0xc4b294 });
+        // 牆頂跟著上方地面走：固定高度會在台面較低處露出一截獨立高牆（觀景點北側曾高出 4m 擋住視線）
+        const wallTop = Math.min(lowerY + 8, groundY(x, contourZ(x, bt + 4.6)) + .5), wallFoot = lowerY - 3.8;
+        walls.push({ p: [x, (wallTop + wallFoot) / 2, wz], ry, s: [3.6, Math.max(.5, wallTop - wallFoot), 1.3], c: pick(stoneTints) });
+        caps.push({ p: [x, wallTop + .1, wz], ry, s: [3.6, .36, 1.6], c: 0xc4b294 });
         // 牆腳碎石＋灌木帶：擋土牆與台面草地之間不硬切（獨立 rng，不漂移既有排布）
         if (rngW() < .8) {
           const fx = x + (rngW() - .5) * 2.6, fs = .32 + rngW() * .62;
@@ -772,7 +774,8 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
       for (const ax of [...ALLEY_X, 254]) {
         const z = contourZ(ax, bt);
         if (ellipseE(ax, z) > .97) continue;
-        for (const s of [-1, 1]) walls.push({ p: [ax + s * 2.1, lowerY + 3.4, z], s: [.8, 10.4, 2.6], c: 0xa8977a });
+        const pierTop = Math.min(lowerY + 8.6, groundY(ax, contourZ(ax, bt + 4.6)) + 1.1);
+        for (const s of [-1, 1]) walls.push({ p: [ax + s * 2.1, (pierTop + lowerY - 1.8) / 2, z], s: [.8, Math.max(.5, pierTop - lowerY + 1.8), 2.6], c: 0xa8977a });
       }
     }
     // 傳送門高台圍牆環

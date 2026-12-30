@@ -1,7 +1,7 @@
 // dev-mode.js — 開發者模式（?dev=1 閘門，預設關）：座標/FPS/calls、傳送、飛行。純邏輯可測。
 export const DEV_TELEPORTS = [
   { id:'spawn', label:'出生點', x:0, z:58 },
-  { id:'viewpoint', label:'山城觀景點', x:300, z:19 },
+  { id:'viewpoint', label:'山城觀景點', x:285, z:0 },
   { id:'intel', label:'巷尾情報點', x:283, z:33.3 },
   { id:'lectio', label:'萊克西奧', x:255, z:-141 },
   { id:'harbour-hill', label:'港區山城', x:297, z:125 },
