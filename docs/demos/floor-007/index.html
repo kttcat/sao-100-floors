@@ -636,6 +636,7 @@ import { CELLAR, ESTATES, ESTATE_COLLIDERS, cellarBlocked, buildEstates, buildCe
 let cell = null; // 目前所在室內場景：null（戶外）／'hall' 賭場大廳／'arena' 地下鬥技場／'cellar' 酒窖；hallInside 恆等於 Boolean(cell)
 import { PIAZZA_COLLIDERS, buildPiazza, voluptaMaterials } from './volupta-piazza.js'; import { buildPalazzi, dressCasino } from './volupta-palazzi.js'; // 沃爾普塔地面：大理石廣場、貴族府邸、賭場立面
 import { buildCoast, cutCove, COAST_BOXES, COAST_CIRCLES } from './volupta-coast.js'; // 南灣護岸、石橋、古堡、海防砲台
+import { buildWhiteCliffs } from './white-cliffs.js'; // 西南岸白堊崖（多佛式）：白面、燧石帶、草帽、燈塔
 import { initSharedProps } from './shared-props.js';
 import { mergeSiblings, collapseGroups, createDistanceGate, instanceRigs } from './perf-batch.js';
 import { resolveSpatialHit, autoFaceYaw, dodgeVector, attackMoveFactor, dragonPush, clearInput, attachWeaponToRightHand, createInputBuffer, parryGrade, hitFeedback } from './combat-feel.js';
@@ -1099,6 +1100,7 @@ const palazzi = buildPalazzi(THREE, scene, voluptaMats, [...terrainFx.densityPla
 const casinoDress = dressCasino(THREE, scene, voluptaMats, { eco: ecoMode });
 const estates = buildEstates(THREE, scene, voluptaMats, worldHeight, { eco: ecoMode });
 const coast = buildCoast(THREE, scene, voluptaMats, worldHeight, { eco: ecoMode });
+const whiteCliffs = buildWhiteCliffs(THREE, scene, { eco: ecoMode });
 const palms = buildPalms(THREE, mat, mesh, scene); // 統一風場驅動葉片 shader
 const weather = buildWeather(THREE, mesh, scene);
 const gulls = buildGulls(THREE, mesh, scene);

@@ -2,6 +2,7 @@
 // 每個地標同時記下「規劃圖該在哪」與「Demo 蓋在哪」，差多少、為什麼差，由 tests/map-position.test.mjs 逐項檢查。
 // 地形成因：地標旁的整地、鞍部兩側的丘、西溪溝谷、走廊坡地的梯田，都在 siteLand() 一次合成。
 import { curveRoad } from './road-curve.js';
+import { cliffLand } from './white-cliffs.js'; // 西南岸白堊崖：座標與剖面在 white-cliffs.js，高度在此合成
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smoothstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -101,6 +102,7 @@ export function siteLand(x, z, h) {
     if (z > 66 && Math.abs(x) < 33 && w < 0 && z < 90) h = lerp(.02, -.38, clamp01((z - 67) / 14.5)); // 白沙灘：由棧道緩降到水線
     if (w > -1.5) h = lerp(h, Math.min(h, -.42 - 3.4 * smoothstep(0, 9, w)), smoothstep(-1.5, 1.2, w));
   }
+  h = cliffLand(x, z, h); // 白崖：崖頂草原／陡面／碎石灘，之後由整地墊（砲台、鹽田）壓平
   for (const p of PADS) { const d = boxD(x, z, p); if (d < p[5]) h = lerp(p[6], h, smoothstep(0, p[5], d)); }
   return h;
 }
