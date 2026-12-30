@@ -311,17 +311,19 @@ export function buildSea(THREE, mat, mesh, scene) {
   const geo = new THREE.PlaneGeometry(440, 190, 72, 28);
   geo.rotateX(-Math.PI / 2);
   // GPU 海面：vertex shader 位移＋解析法線，CPU 不再逐幀改 2,117 頂點與 computeVertexNormals。
-  const seaUniforms = { uSeaTime: { value: 0 } };
+  const seaUniforms = { uSeaTime: { value: 0 }, uFogUniColor: { value: new THREE.Color(0xbfe0e8) }, uFogUniMix: { value: 0 } }; // ?fog=uni 單一色源（index applySkyTime 驅動，無旗標 mix=0 逐字現行）
   const prevSeaCompile = mat.sea.onBeforeCompile;
   mat.sea.onBeforeCompile = (shader) => {
     if (prevSeaCompile) prevSeaCompile(shader); // 保留風化 shader，不覆蓋
     shader.uniforms.uSeaTime = seaUniforms.uSeaTime;
+    shader.uniforms.uFogUniColor = seaUniforms.uFogUniColor;
+    shader.uniforms.uFogUniMix = seaUniforms.uFogUniMix;
     shader.vertexShader = shader.vertexShader.replace('#include <common>',
       '#include <common>\nvarying vec3 vSeaWorld;')
       .replace('#include <worldpos_vertex>',
       '#include <worldpos_vertex>\nvSeaWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uSeaTime;\nvarying vec3 vSeaWorld;')
+      .replace('#include <common>', '#include <common>\nuniform float uSeaTime; uniform vec3 uFogUniColor; uniform float uFogUniMix;\nvarying vec3 vSeaWorld;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float shoreD = vSeaWorld.z - 72.0;
         // 水深色階：離岸距離換算緩坡水深，Beer-Lambert 吸收
@@ -347,7 +349,8 @@ export function buildSea(THREE, mat, mesh, scene) {
         float lace = smoothstep(3.2, .4, abs(shoreD - 1.1 - sin(uSeaTime * .9 + vSeaWorld.x * .05) * .8));
         float laceBreak = .55 + .45 * sin(vSeaWorld.x * .9 + sin(vSeaWorld.x * .21) * 3.0 - uSeaTime * 1.3);
         foam = max(foam, lace * laceBreak * .8);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.98, 1.0, 1.0), foam * .75);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.98, 1.0, 1.0), foam * .75);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uFogUniColor, uFogUniMix * (0.2 + 0.8 * absorb)); // 離岸越遠越融進霧色，地平線單一色源`);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uSeaTime;')
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -361,7 +364,7 @@ export function buildSea(THREE, mat, mesh, scene) {
         float fade = shore * shore * (3.0 - 2.0 * shore);
         transformed.y += (sin(position.x * .11 + uSeaTime * 1.15) * .16 + cos(position.z * .17 + uSeaTime * .8) * .13) * fade;`);
   };
-  mat.sea.customProgramCacheKey = () => 'floor007-sea-gpu-v2-depth-caustics';
+  mat.sea.customProgramCacheKey = () => 'floor007-sea-gpu-v3-fog-uni';
   // 岸邊濕沙帶：地面圓盤南向岸緣（r 84→96）壓暗並降低粗糙度，
   // 與海面泡沫線同一岸線敘事；同一 wet 係數同時驅動顏色與反射。
   if (mat.beach) {
@@ -399,6 +402,7 @@ export function buildSea(THREE, mat, mesh, scene) {
   scene.add(sparkles);
   return {
     sea, foam, sparkles,
+    setFogUni(color, mix) { if (color) seaUniforms.uFogUniColor.value.copy(color); seaUniforms.uFogUniMix.value = mix || 0; },
     update(t) {
       seaUniforms.uSeaTime.value = t;
       if (mat.sea.map) { mat.sea.map.offset.x = t * .008; mat.sea.map.offset.y = t * .005; }
@@ -725,6 +729,7 @@ export function buildChips(THREE, scene) {
 export function buildSky(THREE, scene) {
   const uniforms = {
     mixNight: { value: 0 },
+    mixDusk: { value: 0 },
     sunDir: { value: new THREE.Vector3(45, 70, 25).normalize() }
   };
   const skyMat = new THREE.ShaderMaterial({
@@ -732,12 +737,13 @@ export function buildSky(THREE, scene) {
     uniforms,
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position);
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec3 vDir; uniform float mixNight; uniform vec3 sunDir;
+    fragmentShader: `varying vec3 vDir; uniform float mixNight; uniform float mixDusk; uniform vec3 sunDir;
       void main(){
         float h = clamp(vDir.y, -0.08, 1.0);
         vec3 day = mix(vec3(0.87,0.96,0.95), vec3(0.20,0.52,0.78), pow(max(h,0.0), 0.55));
         vec3 night = mix(vec3(0.16,0.29,0.40), vec3(0.03,0.09,0.20), pow(max(h,0.0), 0.6));
-        vec3 col = mix(day, night, mixNight);
+        vec3 dusk = mix(vec3(0.98,0.62,0.36), vec3(0.36,0.42,0.62), pow(max(h,0.0), 0.5)); // 黃昏：地平橙帶→天頂暮藍
+        vec3 col = mix(mix(day, dusk, mixDusk), night, mixNight * (1.0 - mixDusk));
         float sun = pow(max(dot(normalize(vDir), sunDir), 0.0), 90.0);
         col += vec3(0.96,0.93,0.84) * sun * (1.0 - mixNight) * 0.55;
         gl_FragColor = vec4(col, 1.0);
@@ -749,11 +755,12 @@ export function buildSky(THREE, scene) {
   // 漸層地平帶斜切畫面。天空球跟隨相機位置，漸層方向恒以相機為中心。
   sky.onBeforeRender = (renderer, scene2, camera) => { sky.position.copy(camera.position); };
   scene.add(sky);
-  let target = 0;
+  let target = 0, duskTarget = 0;
   return {
     sky,
     setNight(night) { target = typeof night === 'number' ? Math.min(1, Math.max(0, night)) : night ? 1 : 0; }, // 數字=日夜混合比（黃昏 .38）
-    update(dt) { uniforms.mixNight.value += (target - uniforms.mixNight.value) * Math.min(1, dt * 1.6); }
+    setDusk(on) { duskTarget = on ? 1 : 0; },
+    update(dt) { const k = Math.min(1, dt * 1.6); uniforms.mixNight.value += (target - uniforms.mixNight.value) * k; uniforms.mixDusk.value += (duskTarget - uniforms.mixDusk.value) * k; }
   };
 }
 

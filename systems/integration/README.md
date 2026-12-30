@@ -69,6 +69,7 @@ status: integration_guide
 |S48|野外菁英魔物「名字 [菁英]」：倍率、出現機率與等待、掉落加成、換色|可用|docs/shared/elite/README.md docs/shared/elite/elite.js#ELITE,FIELD,createElites,eliteName,stronger docs/shared/elite/elite-look.js#createEliteLook|
 |S50|全層地圖：縮放、拖動、雙指，主角方向、目標距離、不重疊的地名、傳送清單，直式與橫式版面|可用|docs/shared/floor-map/README.md docs/shared/floor-map/panel.js#createFloorMap docs/shared/floor-map/view.js#RULES,createFrame,pointAt,projector,rimMark,metres,scaleBar docs/shared/floor-map/labels.js#createFitter,overlap docs/shared/floor-map/marks.js#paintMarks,arrow,text,INK,FONT docs/shared/floor-map/gestures.js#mapGestures,TAP docs/shared/floor-map/floor-map.css|
 |S51|下載失敗、停住或很慢時的處理：必要的檔案再試一次後問玩家，可以沒有的檔案不擋遊戲|可用|docs/shared/steady-load/README.md docs/shared/steady-load/steady-load.js#createRetry,createDownloads,WORDS,AGAIN|
+|S52|大場景首幀慢、切區時著色器與貼圖第一次上傳卡頓，要背景預熱並顯示進度|可用|docs/shared/preheat/README.md docs/shared/preheat/preheat.js#createPreheat,PREHEAT_DEFAULTS|
 
 只需機讀清單時可執行 `python3 scripts/validate_integration.py --json`。無 Python 時直接讀兩表。索引完整不證明樓層有載入。
 
@@ -373,6 +374,10 @@ F040、059 引用 F1/town-assets.js 的 createTownPBRMaterials。檢查風場參
 ### S51　穩定載入
 
 適用：樓層要下載模型、貼圖或資料檔。來源：第 85 層與第 24 層。先讀 `docs/shared/steady-load/README.md`。`createDownloads({root,onState})` 下載並放棄停住的檔案；`createRetry()` 的 `need` 等到必要的檔案為止，`onStuck` 指定怎麼問玩家，`retry()` 只重抓失敗的；`patient` 在背景每 30 秒試一次；`twice` 給遊戲開始之後用。樓層負責分出哪些檔案必要、面板、替代品與暫停。替代路徑：只用 S26 的 `createAssets`，自己處理失敗。驗擋掉一個必要的檔案時出現訊息、只重抓那一個、存檔不變，擋掉裝飾時照常開始且不會連續重抓，執行 `node --test docs/shared/steady-load/tests/*.test.mjs`。編號可能依其他進行中的共用項目調整。
+
+### S52　預熱面板與暖機佇列
+
+適用：大場景首幀慢，或切區時著色器編譯、貼圖上傳、分區建置第一次執行會卡頓。先讀 `docs/shared/preheat/README.md`。`createPreheat({zones,onError})` 建立，`start()` 顯示面板，`setWant(ids)` 指定玩家附近的區（進度分母跟隨），`enqueue(id,run,priority)` 排入樓層供應的暖機任務，`markReady(id)` 標記已暖好，離場 `destroy()`。面板不擋操作、可跳過，第一批完成後淡出不再出現；佇列並發有上限、失敗退避重試，用完次數計入失敗並回報 `onError`。不下載檔案（下載是 S51），不讀寫存檔，不依賴 three.js。目前尚無樓層接入，首個接入者先以旗標試行並實機量首幀。驗任務完成後格子亮起、企定進度不假卡、失敗不卡面板、跳過後不再出現，執行 `node --test docs/shared/preheat/tests/*.test.mjs`。編號可能依其他進行中的共用項目調整。
 
 ### 新增或更新共用系統
 

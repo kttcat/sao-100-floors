@@ -772,8 +772,17 @@ function findFreeLanding(x, z) {
 }
 let clipBase = null;
 if (clipFix) {
-  clipBase = mesh(new THREE.CircleGeometry(460, 64), new THREE.MeshBasicMaterial({ color: scene.fog.color.clone() }), 0, -0.55, 0);
+  // 邊緣徑向漸隱：r460 硬邊圓盤在鳥瞰左上對天空成淡金斜楔（golden 霧色 vs 藍天，
+  // 2026-12-30 補拍）。放大到 r540 蓋過裙邊 r486，外圈 alpha 漸隱入地平，不留直線邊。
+  const fadeCanvas = document.createElement('canvas'); fadeCanvas.width = fadeCanvas.height = 256;
+  const fadeCtx = fadeCanvas.getContext('2d');
+  const fadeGrad = fadeCtx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  fadeGrad.addColorStop(0, '#fff'); fadeGrad.addColorStop(0.78, '#fff'); fadeGrad.addColorStop(1, '#000');
+  fadeCtx.fillStyle = fadeGrad; fadeCtx.fillRect(0, 0, 256, 256);
+  const fadeTex = new THREE.CanvasTexture(fadeCanvas);
+  clipBase = mesh(new THREE.CircleGeometry(540, 64), new THREE.MeshBasicMaterial({ color: scene.fog.color.clone(), alphaMap: fadeTex, transparent: true, depthWrite: false }), 0, -0.55, 0);
     clipBase.rotation.x = -Math.PI / 2;
+  clipBase.renderOrder = -1; // 透明漸隱盤先畫，海面/霾層在其上合成
   clipBase.castShadow = false;
   clipBase.receiveShadow = false;
   clipBase.name = 'clipfix-base';
@@ -847,14 +856,19 @@ const skyFx = buildSky(THREE, scene); // 漸層天空球：eco／共用天空載
 // 共用天空 v0.2：預設跟塔鐘（JST 真實月相／流星雨全塔同步），夜賽以 time.lock 覆寫鎖午夜。
 // mobile tier 預設、eco 停用（eco 亦不載 sky 反射，見 ecoMode 註解）、?sky=off 全關；動態載入失敗 warn 降級漸層天空，燈光不接管（sun/hemi/fog 維持本層）。
 const sharedSky = { sky: null, clock: null, ready: false, failed: false, preset: null, snow: false };
+const fogUni = new URLSearchParams(location.search).get('fog') === 'uni'; // V1 旗標：霧/背景/海面/共用天空地平單一色源
 // ❄️ 雪花濾鏡（DLC 式可選濾鏡）：手動開關、預設關、不綁日期/季節；共用天空 weather 切換。
+function applySharedSkyPreset() { // snow 與 fog=uni 地平霾同一合成點，互不覆寫
+  if (!sharedSky.ready || !sharedSky.preset) return;
+  const preset = JSON.parse(JSON.stringify(sharedSky.preset));
+  preset.weather = sharedSky.snow ? { type: 'snow', intensity: 0.7 } : { type: 'clear', intensity: 0 };
+  // fog=uni：地平帶幾乎全靠霧色（原 horizonHaze .3 只混三成，天空奶油色 vs 霧青色雙色縫，2026-12-30 補拍）
+  if (fogUni) preset.fog = { ...preset.fog, horizonHaze: 0.9 };
+  sharedSky.sky.setPreset(preset);
+}
 function applySnowFilter(on) {
   sharedSky.snow = !!on;
-  if (sharedSky.ready && sharedSky.preset) {
-    const preset = JSON.parse(JSON.stringify(sharedSky.preset));
-    preset.weather = sharedSky.snow ? { type: 'snow', intensity: 0.7 } : { type: 'clear', intensity: 0 };
-    sharedSky.sky.setPreset(preset);
-  }
+  applySharedSkyPreset();
   document.querySelectorAll('[data-snow-filter]').forEach(b => { b.setAttribute('aria-pressed', String(sharedSky.snow)); b.style.background = sharedSky.snow ? '#d9b45b' : '#10201c'; b.style.color = sharedSky.snow ? '#10201c' : '#fff8e6'; });
   return sharedSky.snow;
 }
@@ -870,7 +884,7 @@ async function initSharedSky() {
     sharedSky.clock = new AincradClock();
     sharedSky.sky = new AincradSky({ renderer, scene, camera, preset, quality: 'mobile' });
     sharedSky.ready = true;
-    if (sharedSky.snow) applySnowFilter(true); // 載入前已開雪花：接管後套用
+    applySharedSkyPreset(); // 接管後套用 snow／fog=uni 地平霾（載入前已開雪花亦含）
     skyFx.sky.visible = false; // 共用天空接管：隱藏漸層天空球，免遮蓋星空／月相（維護者 PR #337 指出）
     applySkyTime(state.skyTime || 'live', { quiet: true }); // 初始同步：天空跟塔鐘、本層光照原寫死正午，未同步會夜空配白天光；已選時段（夜賽等）重套該時段鎖定塔鐘
   } catch (err) { sharedSky.failed = true; skyFx.sky.visible = true; console.warn('[floor-007] 共用天空載入失敗，降級漸層天空', err); }
@@ -1628,7 +1642,7 @@ capPerfEl.onclick = () => togglePerfHud();
 // <img> 延遲載入＋Pointer Events 縮放/平移/定位，無地圖套件。
 // 玩家藍點座標 = explore.pos（大廳內定位賭場），朝向箭頭跟轉。
 const mapUI=(()=>{const el=document.createElement('div');el.id='f007Map';
-el.style.cssText='position:fixed;inset:0;display:none;place-items:center;background:rgba(4,18,24,.72);z-index:80';
+el.style.cssText='position:fixed;inset:0;display:none;place-items:center;overflow-y:auto;padding:12px;box-sizing:border-box;background:rgba(4,18,24,.72);z-index:80'; // 面板可捲＋下縮地圖高：矮視窗/手機換行時天空時間鈕不被擠出畫面（2026-12-30 補拍進不了 golden 根因）
 const skyBtn=(t,label)=>`<button data-sky-time="${t}" style="min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid #d9b45b;background:#10201c;color:#fff8e6;font-size:15px;font-weight:700">${label}</button>`;
 el.innerHTML=`<div style="display:grid;gap:10px;place-items:center;width:min(96vw,760px)">
 <div style="display:flex;gap:8px;align-items:center;width:100%;background:#fff;border-radius:12px 12px 0 0;padding:8px 12px;box-sizing:border-box">
@@ -1639,7 +1653,7 @@ el.innerHTML=`<div style="display:grid;gap:10px;place-items:center;width:min(96v
 <button data-plan-scale="0.67" aria-label="縮小" style="border:1px solid #c9d2da;background:#fff;border-radius:8px;padding:7px 9px;font-size:15px;cursor:pointer;white-space:nowrap">−</button>
 <button data-plan-scale="1.5" aria-label="放大" style="border:1px solid #c9d2da;background:#fff;border-radius:8px;padding:7px 9px;font-size:15px;cursor:pointer;white-space:nowrap">＋</button>
 </div>
-<div id="f007PlanView" style="position:relative;width:100%;height:min(62vh,640px);overflow:hidden;background:#aad3df;touch-action:none;border-radius:0 0 12px 12px">
+<div id="f007PlanView" style="position:relative;width:100%;height:min(52dvh,640px);overflow:hidden;background:#aad3df;touch-action:none;border-radius:0 0 12px 12px">
 <img alt="第七層全層規劃圖" draggable="false" style="position:absolute;user-select:none;-webkit-user-drag:none">
 <span id="f007PlanIntel" role="img" aria-label="情報點" hidden style="position:absolute;width:22px;height:22px;margin:-11px;border-radius:50%;background:#d9b45b;border:3px solid #fff;box-shadow:0 1px 5px #0006;pointer-events:none;text-align:center;font-size:13px;line-height:22px">📜</span>
 <span id="f007PlanPoint" role="img" aria-label="目前位置" style="position:absolute;width:18px;height:18px;margin:-9px;border-radius:50%;background:#2f7fe0;border:3px solid #fff;box-shadow:0 1px 5px #0006;pointer-events:none"><span id="f007PlanArrow" style="position:absolute;left:50%;top:-17px;margin-left:-6px;border:6px solid transparent;border-bottom:11px solid #2f7fe0;transform-origin:6px 26px"></span></span>
@@ -1802,9 +1816,9 @@ const SKY_TIMES = {
 };
 let skyLiveTimer = null;
 function applySkyTime(mode, opts = {}) {
-  let key = mode;
+  let key = mode, liveHour = null;
   if (mode === 'live') {
-    const h = (new Date().getUTCHours() + 9) % 24 + new Date().getUTCMinutes() / 60; // 塔鐘 JST
+    const h = liveHour = (new Date().getUTCHours() + 9) % 24 + new Date().getUTCMinutes() / 60; // 塔鐘 JST
     key = h < 5 || h >= 19 ? 'night' : h < 10.5 ? 'morning' : h < 16 ? 'noon' : 'golden';
     clearInterval(skyLiveTimer);
     skyLiveTimer = setInterval(() => { if (state.skyTime === 'live') applySkyTime('live', { quiet: true }); }, 60000);
@@ -1812,8 +1826,14 @@ function applySkyTime(mode, opts = {}) {
   const p = SKY_TIMES[key]; if (!p) return;
   state.skyTime = mode; state.night = p.night; state.skySunFactor = p.sunFactor;
   scene.background.set(p.bg); scene.fog.color.set(p.fog); if (clipBase) clipBase.material.color.copy(scene.fog.color); distant.setHaze(scene.fog.color); // 遠景霾色跟天空時間
-  // V1 ?fog=uni：海面往霧色靠，地平線單一色源；無旗標不變。共用天空 preset 與烘焙霾色未收斂（記錄）。
-  if (new URLSearchParams(location.search).get('fog') === 'uni' && seaFx?.sea?.material?.color) { const m = seaFx.sea.material; m.userData.seaBaseColor ??= m.color.clone(); m.color.copy(m.userData.seaBaseColor).lerp(scene.fog.color, .35); } // 絕對計算：原色存一次，live 每分鐘重套不累積
+  // V1 ?fog=uni：天空背景／霧／海面單一色源；無旗標逐字現行。
+  // 舊版只 lerp mat.sea.color，但海面 shader 以水深色階覆寫 diffuseColor、材質色只剩亮度係數，
+  // 色相根本進不去（2026-12-30 同機位實測無感根因）；改走 sea shader uniform，離岸越遠越靠霧色。
+  if (fogUni) {
+    scene.background.copy(scene.fog.color); // 地平線與霧同色，不再 bg/fog 兩色
+    scene.fog.near = 110; scene.fog.far = 380; // 空氣透視提前進場（現行 150/420），遠景三層分離
+    seaFx.setFogUni?.(scene.fog.color, .45);
+  } else { scene.fog.near = 150; scene.fog.far = 420; seaFx.setFogUni?.(scene.fog.color, 0); }
   state.skySunOffset = p.sunPos; sun.position.set(sun.target.position.x + p.sunPos[0], sun.target.position.y + p.sunPos[1], sun.target.position.z + p.sunPos[2]); sun.color.set(p.sunColor);
   applySunIntensity();
   spot.intensity = p.spot;
@@ -1824,9 +1844,29 @@ function applySkyTime(mode, opts = {}) {
   lighting.setNight(p.night);
   renderer.shadowMap.needsUpdate = true;
   skyFx.setNight(p.skyMix);
+  skyFx.setDusk?.(key === 'golden' ? 1 : 0); // fallback 漸層天空黃昏帶（共用天空未載入時也不黑夜）
   terrainFx.setNight(p.night);
   applyEnvIntensity(p.env);
-  if (sharedSky.ready) { if (mode === 'live') sharedSky.clock.sync(); else sharedSky.clock.setHours?.(p.hour); }
+  if (sharedSky.ready) {
+    if (mode === 'live' && (key === 'golden' || key === 'morning')) {
+      // live 常夏鎖夏至日期、保留即時 JST 小時：冬季 16-19 時真實太陽已落下，
+      // sync() 會黑夜星空配暖地面 preset；清晨 5-7 時同理天未亮配早上 preset。
+      // 鎖 6/21 後傍晚全程黃昏、清晨已天亮，與真實日落脫鉤是常夏層取捨。
+      const y = new Date(Date.now() + 9 * 3600e3).getUTCFullYear();
+      sharedSky.clock.setDate?.(y, 6, 21); sharedSky.clock.setHours?.(liveHour);
+    }
+    else if (mode === 'live') sharedSky.clock.sync();
+    else if (key === 'golden') {
+      // 常夏層黃昏鎖夏至日期：共用天空照真實日期算太陽位置，冬季 17.8 時太陽早已落下，
+      // 只 setHours 會得到星空黑夜配暖地面（2026-12-30 實測）。鎖 6/21 同時刻才是 golden hour。
+      const y = new Date().getFullYear();
+      sharedSky.clock.setDate?.(y, 6, 21); sharedSky.clock.setHours?.(p.hour);
+    } else {
+      const now = new Date(Date.now() + 9 * 3600e3); // 其餘時段還原今日 JST 日期（setDate 以 JST 日曆解讀，用本地日會差一天），避免黃昏夏至殘留到夜晚月相
+      sharedSky.clock.setDate?.(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate());
+      sharedSky.clock.setHours?.(p.hour);
+    }
+  }
   document.querySelectorAll('[data-sky-time]').forEach(b => {
     const on = b.dataset.skyTime === mode;
     b.style.background = on ? '#d9b45b' : '#10201c'; b.style.color = on ? '#10201c' : '#fff8e6';
@@ -3558,7 +3598,14 @@ function animate() {
   seaFx.update(t);
   harbourBoats.update(t, dt, windNow);
   friendlyAnimals.update(t, explore.on ? explore.pos : camera.position);
-  if (sharedSky.ready) { try { sharedSky.sky.update(sharedSky.clock.tick(dt), dt); } catch (err) { sharedSky.ready = false; skyFx.sky.visible = true; console.warn('[floor-007] 共用天空更新失敗，降級漸層天空', err); } }
+  if (sharedSky.ready) { try { sharedSky.sky.update(sharedSky.clock.tick(dt), dt);
+    // fog=uni 單一色源真接管：霧色取共用天空算好的 lighting.fogColor（即地平霧色），
+    // 不再用本層 preset 青色跟天空奶油地平打架；背景/clipBase/遠景霾/海面同步同色。
+    // clipBase 色源永遠接天空地平霧色（不只 fog=uni）：預設 golden preset 霧色淡金、
+    // 共用天空地平另一色，圓盤邊緣即斜楔縫；接 lighting.fogColor 後盤面與地平同色。
+    if (clipBase && sharedSky.sky.lighting?.fogColor) clipBase.material.color.copy(sharedSky.sky.lighting.fogColor);
+    if (fogUni && sharedSky.sky.lighting?.fogColor) { scene.fog.color.copy(sharedSky.sky.lighting.fogColor); scene.background.copy(scene.fog.color); distant.setHaze(scene.fog.color); seaFx.setFogUni?.(scene.fog.color, .45); }
+  } catch (err) { sharedSky.ready = false; skyFx.sky.visible = true; console.warn('[floor-007] 共用天空更新失敗，降級漸層天空', err); } }
   else skyFx.update(dt);
   monsters.update(t, state, anomaly);
   grounding.update(t, windNow);
