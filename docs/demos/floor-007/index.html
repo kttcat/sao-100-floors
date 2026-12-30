@@ -737,8 +737,17 @@ function findFreeLanding(x, z) {
 }
 let clipBase = null;
 if (clipFix) {
-  clipBase = mesh(new THREE.CircleGeometry(460, 64), new THREE.MeshBasicMaterial({ color: scene.fog.color.clone() }), 0, -0.55, 0);
+  // 邊緣徑向漸隱：r460 硬邊圓盤在鳥瞰左上對天空成淡金斜楔（golden 霧色 vs 藍天，
+  // 2026-12-30 補拍）。放大到 r540 蓋過裙邊 r486，外圈 alpha 漸隱入地平，不留直線邊。
+  const fadeCanvas = document.createElement('canvas'); fadeCanvas.width = fadeCanvas.height = 256;
+  const fadeCtx = fadeCanvas.getContext('2d');
+  const fadeGrad = fadeCtx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  fadeGrad.addColorStop(0, '#fff'); fadeGrad.addColorStop(0.78, '#fff'); fadeGrad.addColorStop(1, '#000');
+  fadeCtx.fillStyle = fadeGrad; fadeCtx.fillRect(0, 0, 256, 256);
+  const fadeTex = new THREE.CanvasTexture(fadeCanvas);
+  clipBase = mesh(new THREE.CircleGeometry(540, 64), new THREE.MeshBasicMaterial({ color: scene.fog.color.clone(), alphaMap: fadeTex, transparent: true, depthWrite: false }), 0, -0.55, 0);
     clipBase.rotation.x = -Math.PI / 2;
+  clipBase.renderOrder = -1; // 透明漸隱盤先畫，海面/霾層在其上合成
   clipBase.castShadow = false;
   clipBase.receiveShadow = false;
   clipBase.name = 'clipfix-base';
@@ -3530,7 +3539,10 @@ function animate() {
   if (sharedSky.ready) { try { sharedSky.sky.update(sharedSky.clock.tick(dt), dt);
     // fog=uni 單一色源真接管：霧色取共用天空算好的 lighting.fogColor（即地平霧色），
     // 不再用本層 preset 青色跟天空奶油地平打架；背景/clipBase/遠景霾/海面同步同色。
-    if (fogUni && sharedSky.sky.lighting?.fogColor) { scene.fog.color.copy(sharedSky.sky.lighting.fogColor); scene.background.copy(scene.fog.color); if (clipBase) clipBase.material.color.copy(scene.fog.color); distant.setHaze(scene.fog.color); seaFx.setFogUni?.(scene.fog.color, .45); }
+    // clipBase 色源永遠接天空地平霧色（不只 fog=uni）：預設 golden preset 霧色淡金、
+    // 共用天空地平另一色，圓盤邊緣即斜楔縫；接 lighting.fogColor 後盤面與地平同色。
+    if (clipBase && sharedSky.sky.lighting?.fogColor) clipBase.material.color.copy(sharedSky.sky.lighting.fogColor);
+    if (fogUni && sharedSky.sky.lighting?.fogColor) { scene.fog.color.copy(sharedSky.sky.lighting.fogColor); scene.background.copy(scene.fog.color); distant.setHaze(scene.fog.color); seaFx.setFogUni?.(scene.fog.color, .45); }
   } catch (err) { sharedSky.ready = false; skyFx.sky.visible = true; console.warn('[floor-007] 共用天空更新失敗，降級漸層天空', err); } }
   else skyFx.update(dt);
   monsters.update(t, state, anomaly);
