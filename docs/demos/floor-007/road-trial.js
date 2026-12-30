@@ -1,0 +1,93 @@
+// road-trial.js — F007 地圖一條路 fork 試作：?road=parallel1 才載入。
+// 官方地圖作參考（private #65 D1-D38 文字已批、數字凍結停放；座標約定
+// demo 米制、z 向南為正）。舊路 CITY2_ROAD 平行不動：本檔不改舊路座標、
+// 碰撞、walkable、高度場，只在舊路南側 offset 一條視覺試作新路 ribbon，
+// 供同機位比對走向/寬度/坡度感。數字（offset/寬度）為試作提案、待解凍，
+// 不宣稱定案；B 段終點（Volupta vs 中心 casino）未定，本段只做入口一段。
+// 不改賭場／抗火／Boss 數值；無旗標時 index 不載入本檔，逐字現行。
+
+export const ROAD_TRIAL = {
+  offsetMeters: 9,      // 試作：舊路中心線南側平行距（提案、待解凍）
+  widthMeters: 4.6,     // 試作：路面寬（舊路 ribbon 5.2，略窄作區分）
+  liftMeters: 0.09,     // 貼舊路 y + 微抬，避免 z-fighting
+};
+
+// 路心平行 offset：逐點取前後點切線、法線朝南（z 正側）偏移。
+export function offsetRoute(road, offset = ROAD_TRIAL.offsetMeters) {
+  return road.map((p, i) => {
+    const a = road[Math.max(0, i - 1)], b = road[Math.min(road.length - 1, i + 1)];
+    let tx = b[0] - a[0], tz = b[1] - a[1];
+    const len = Math.hypot(tx, tz) || 1; tx /= len; tz /= len;
+    // 法線 (-tz, tx) 與 (tz, -tx) 取 z 分量為正者（南側）。
+    let nx = -tz, nz = tx;
+    if (nz < 0) { nx = -nx; nz = -nz; }
+    const ramp = Math.min(1, i / 16, (road.length - 1 - i) / 16); // 兩端收斂回舊路端點
+    return [p[0] + nx * offset * ramp, p[1] + nz * offset * ramp, p[2]];
+  });
+}
+
+// offset 後彎內側點距壓縮、y 逐點照舊會出坡度尖峰；按弧長重取樣，
+// y 以舊路累計長度比例插值，坡度回到舊路量級。
+export function resampleRoute(pts, old, step = 3.2) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++)
+    cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = cum[cum.length - 1], out = [];
+  for (let s = 0; s <= total; s += step) {
+    let i = 1; while (i < cum.length - 1 && cum[i] < s) i++;
+    const t = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
+    const f = s / total, oy = old[Math.min(old.length - 1, Math.round(f * (old.length - 1)))][2];
+    out.push([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t,
+              pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t, oy]);
+  }
+  out.push(pts[pts.length - 1]);
+  // y 五點平滑消坡度尖峰（端點不動）。
+  return out.map((p, i) => i === 0 || i === out.length - 1 ? p :
+    [p[0], p[1], out.slice(Math.max(0, i - 2), i + 3).reduce((a, q) => a + q[2], 0) /
+      out.slice(Math.max(0, i - 2), i + 3).length]);
+}
+
+export function routeStats(road) {
+  let length = 0, maxGrade = 0;
+  for (let i = 1; i < road.length; i++) {
+    const d = Math.hypot(road[i][0] - road[i - 1][0], road[i][1] - road[i - 1][1]);
+    length += d;
+    if (d > 0) maxGrade = Math.max(maxGrade, Math.abs(road[i][2] - road[i - 1][2]) / d);
+  }
+  return { points: road.length, lengthMeters: length, maxGrade };
+}
+
+// 入口一段：舊路控制點末點 (248,-142) 傳送門廣場接點之前（含最近點）。
+export function entranceSegment(road) {
+  let end = 0, best = Infinity;
+  road.forEach((p, i) => {
+    const d = Math.hypot(p[0] - 248, p[1] + 142);
+    if (d < best) { best = d; end = i; }
+  });
+  return road.slice(0, end + 1);
+}
+
+export function buildRoadTrial(THREE, scene, road) {
+  const oldSeg = entranceSegment(road);
+  const seg = resampleRoute(offsetRoute(oldSeg), oldSeg);
+  const half = ROAD_TRIAL.widthMeters / 2;
+  const pos = [], idx = [];
+  seg.forEach((p, i) => {
+    const a = seg[Math.max(0, i - 1)], b = seg[Math.min(seg.length - 1, i + 1)];
+    let tx = b[0] - a[0], tz = b[1] - a[1];
+    const len = Math.hypot(tx, tz) || 1; tx /= len; tz /= len;
+    const nx = -tz, nz = tx, y = p[2] + ROAD_TRIAL.liftMeters;
+    pos.push(p[0] + nx * half, y, p[1] + nz * half, p[0] - nx * half, y, p[1] - nz * half);
+    if (i > 0) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    color: 0xcbb489, roughness: 0.95, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1,
+  }));
+  mesh.receiveShadow = true; mesh.name = 'road-trial-parallel1';
+  scene.add(mesh);
+  return { mesh, stats: routeStats(seg) };
+}
