@@ -412,6 +412,9 @@ function city2RouteNear(x, z, pad) {
 // Lectio 地形 sheet 權重：城區橢圓內為 1，向外漸降至 0。
 // 主地形 mesh 範圍內（兩城之間、驛站後方）sheet 依此權重沉到主地形之下，
 // 不再以海床面/複製面穿出主地形；城區與東側海岸仍由本 sheet 呈現。
+// 面片範圍。東緣 350→392、北緣 -300→-316：原邊界切在城區橢圓 0.98 內，
+// 邊緣 16m 沉海帶壓到可走的山坡，畫面比走路高度低十多公尺。
+export const LECTIO_PATCH = { x0: 55, x1: 392, z0: -316, z1: -52 };
 export function lectioSheetMask(x, z) {
   return 1 - smoothstep(1.0, 1.28, ellipseE(x, z));
 }
@@ -419,10 +422,12 @@ export function lectioSheetMask(x, z) {
 // 切台壓平目標：房屋台面/等高線巷/市集/風車台。回傳 {y, w} w=壓平權重（邊緣漸入山坡）。
 function padTarget(x, z) {
   let best = null, sum = 0, ySum = 0, wMax = 0;
+  let solidSum = 0, solidY = 0, solidW = 0; // 只計房屋／港區／風車（prio>=1）：路脊之後重套用
   const add = (y, w, prio, core) => {
     const a = w + prio * 2 * core, wt = w * w * a ** 4;
     sum += wt; ySum += wt * y; wMax = Math.max(wMax, w);
     if (!best || wt > best.wt) best = { y, w, prio, wt };
+    if (prio >= 1) { solidSum += wt; solidY += wt * y; solidW = Math.max(solidW, w); }
   };
   const consider = (d, r, y, prio = 0) => {
     if (d > r + 5) return;
@@ -442,7 +447,8 @@ function padTarget(x, z) {
           add(terraceLevel(lt), w, 0, Math.max(0, 1 - d / 7));
     }
   }
-  return best ? { y: ySum / sum, w: wMax, prio: best.prio } : null;
+  return best ? { y: ySum / sum, w: wMax, prio: best.prio,
+    solidY: solidSum > 0 ? solidY / solidSum : 0, solidW, solidShare: solidSum / sum } : null;
 }
 
 function baseHeight(x, z) {
@@ -482,7 +488,10 @@ const _secondCityHeightCache = new Map(); export function secondCityHeightAt(x, 
   if (pd < 9) h = lerp(h, CITY2_PORTAL_Y, 1 - smoothstep(4.5, 9, pd)); // 傳送門石台廣場（高台，擋土牆圍邊）
   // 房屋/港區/風車 pad 在路脊之後重套：路脊曾埋屋 18m、港區 pad 曾浮屋 16m（實測中心高差）。
   const pad = padTarget(x, z);
-  if (pad && pad.prio >= 1) h = lerp(h, pad.y, pad.w * pad.w);
+  // 依這類 pad 的佔比漸入（原用「最近的是不是房屋」開關，巷道與房屋勢均力敵處 0.5m 內跳 23m）；
+  // 佔比低就不套，房屋台面不會挖進旁邊的山坡。
+  const solid = pad ? smoothstep(.3, .8, pad.solidShare) : 0;
+  if (solid > 0) h = lerp(h, pad.solidY, pad.solidW * pad.solidW * solid);
   // 階梯/坡道走廊：路面寬內精確貼合（可走高度不變），寬外 8m 把地形漸入
   // 路面高——原硬切使坡道成白溝、兩側 9–16m 垂直崖（實測 edge jump）。
   // 漸入權重讓房屋 pad（不把屋基拉向坡道）。
@@ -573,7 +582,7 @@ export function buildFerryBoat(THREE, x, y, z, ry = 0) {
   return g;
 }
 
-export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null, scheduler = null } = {}) {
+export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondCityHeightAt, scheduler = null } = {}) {
   // 開場分批建構：碰撞/BFS 資料為純資料先載，幾何分 4 步經 frameJobs 分批；
   // 傳送/渡船前 ensureBuilt() 同步補完。不做完整空間分段，鳥瞰靠合併/instanced。
   const group = new THREE.Group(); group.name = 'lectio'; scene.add(group);
@@ -605,7 +614,7 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
     // ── 梯田地形 patch ──
     // 2026-12-20 融合優化（純視覺，不改高度/碰撞/座標）：海岸水深色階→濕沙→乾沙→草地
     // 連續漸層、陡坡岩層分層、沖溝暗/山脊亮、草地 fbm 色斑、路緣塵土暈、背山空氣透視。
-    const X0 = 55, X1 = 350, Z0 = -300, Z1 = -52, SX = eco ? 112 : 180, SZ = eco ? 94 : 150;
+    const { x0: X0, x1: X1, z0: Z0, z1: Z1 } = LECTIO_PATCH, SX = eco ? 128 : 206, SZ = eco ? 100 : 160; // 格距維持約 1.64m
     const geo = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, SX, SZ);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
@@ -620,14 +629,7 @@ export function buildSecondCity(THREE, scene, { eco = false, mainHeightAt = null
     const hs = new Float32Array(pos.count), xs = new Float32Array(pos.count), zs = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + (X0 + X1) / 2, z = pos.getZ(i) + (Z0 + Z1) / 2;
-      let h = secondCityHeightAt(x, z);
-      // 兩城之間/驛站後方：本 sheet 在主地形 mesh 範圍內依城區權重沉到
-      // 主地形之下 1.1m（原 max(main-0.05) 使海床面與複製面穿出主地形、
-      // 交線鋸齒破裂）；城區內權重 1 不受影響，東側無主地形處照常呈現。
-      if (mainHeightAt && x > -182 && x < 182 && z > -182 && z < 182) {
-        const mask = lectioSheetMask(x, z);
-        if (mask < 1) h = lerp(mainHeightAt(x, z) - 1.1, h, mask);
-      }
+      let h = surfaceAt(x, z); // 與主地形的交接由 world-height.js 統一處理，這裡不再自帶一套規則
       // patch 矩形邊界潛入海面下，不留硬直角 sheet 邊（截圖右下青色塊角）。
       const edgeDist = Math.min(x - X0, X1 - x, z - Z0, Z1 - z);
       if (edgeDist < 16) h = lerp(-9, h, smoothstep(0, 16, edgeDist));
