@@ -5,6 +5,13 @@
 // 供同機位比對走向/寬度/坡度感。數字（offset/寬度）為試作提案、待解凍，
 // 不宣稱定案；B 段終點（Volupta vs 中心 casino）未定，本段只做入口一段。
 // 不改賭場／抗火／Boss 數值；無旗標時 index 不載入本檔，逐字現行。
+// 目的地語義（uyu 定「主城=Lectio」）：新路通往主城 Lectio，止於傳送門
+// 廣場主城入口；舊路通往山城（海邊），續行上段之字路往瞭望塔。兩路起點
+// 同為主城外環 NE 分岔，終點分開——新路不再與舊路同端點標籤混淆。
+export const ROAD_DESTINATIONS = {
+  newRoad: { label: '主城 Lectio', end: [248, -142] },       // 傳送門廣場主城入口
+  oldRoad: { label: '山城（海邊）', end: [255, -254] },     // 續行瞭望塔，海邊山城
+};
 
 export const ROAD_TRIAL = {
   offsetMeters: 9,      // 試作：舊路中心線南側平行距（提案、待解凍）
@@ -67,6 +74,20 @@ export function entranceSegment(road) {
   return road.slice(0, end + 1);
 }
 
+// 試作層路牌：canvas sprite 標目的地，只在旗標內出現，不動舊路任何物件。
+function makeSign(THREE, text, color) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(20,18,14,0.82)'; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = color; g.lineWidth = 6; g.strokeRect(4, 4, 504, 120);
+  g.fillStyle = '#f3ead8'; g.font = 'bold 52px sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 66);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  sp.scale.set(16, 4, 1); sp.renderOrder = 10;
+  return sp;
+}
+
 export function buildRoadTrial(THREE, scene, road) {
   const oldSeg = entranceSegment(road);
   const seg = resampleRoute(offsetRoute(oldSeg), oldSeg);
@@ -89,5 +110,17 @@ export function buildRoadTrial(THREE, scene, road) {
   }));
   mesh.receiveShadow = true; mesh.name = 'road-trial-parallel1';
   scene.add(mesh);
-  return { mesh, stats: routeStats(seg) };
+  // 分岔路牌三面：起點雙向、新路終點主城 Lectio、舊路續行山城（海邊）。
+  const signs = [];
+  const addSign = (text, color, p, dy = 6) => {
+    const s = makeSign(THREE, text, color);
+    s.position.set(p[0], p[2] + dy, p[1]); s.name = 'road-trial-sign';
+    scene.add(s); signs.push(s);
+  };
+  addSign('新路 → 主城 Lectio', '#c9a227', seg[2]);
+  addSign('舊路 → 山城（海邊）', '#8fb7c9', oldSeg[2], 11);
+  addSign('主城 Lectio 入口', '#c9a227', seg[seg.length - 1]);
+  const cont = road[Math.min(road.length - 1, oldSeg.length + 6)];
+  if (cont) addSign('山城（海邊）→', '#8fb7c9', cont);
+  return { mesh, signs, destinations: ROAD_DESTINATIONS, stats: routeStats(seg) };
 }
