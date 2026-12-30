@@ -361,8 +361,9 @@ export function buildCaravan(THREE, scene) {
   const sign2 = makeSign(THREE, '商路（新路）→ Lectio', '#c9a227');
   const e = caravanPointAt(4); sign2.position.set(e[0], e[2] + 6, e[1]); group.add(sign2);
   // 平地新 Lectio 地形同旗標預覽（商路之後改接東南門；本票只建地形）。
+  const grassApron = buildGrassApron(THREE, scene); // 1 補地面（北/西草地，東南留海）
   const lectioPlain = buildLectioPlain(THREE, scene);
-  return { group, colliders, boxColliders, lectioPlain, lengthMeters: CARAVAN_LENGTH,
+  return { group, colliders, boxColliders, lectioPlain, grassApron, world: WORLD, worldHeightAt, lengthMeters: CARAVAN_LENGTH,
     stats: routeStats(CARAVAN_ROUTE), landmarks: CARAVAN_LANDMARKS,
     bridge: CARAVAN_BRIDGE, pavilion: CARAVAN_PAVILION };
 }
@@ -491,4 +492,130 @@ export function buildLectioPlain(THREE, scene) {
   gate.position.set(gateAt[0], lectioPlainHeightAt(gateAt[0], gateAt[1]) + 6, gateAt[1]); group.add(gate);
   return { group, ground, sea, plain: P, landmarks: LECTIO_PLAIN_LANDMARKS,
     heightAt: lectioPlainHeightAt, segments: [SEG_X, SEG_Z] };
+}
+
+// ── 世界資料 1+2a（fork 試作，private #75）──
+// 1 補地面：平地主城北/西未建區補草地裙邊（land apron），東南留海，
+//   對齊 v6.3「海只在南到東南」；與 uyu「未做好做大海」衝突未拍，
+//   本層只在 ?road=caravan1 旗標內、fork 預覽，不開 PR、不改 index
+//   墊底圓盤（真 demo 露草地需 index 票，見交付報告 PENDING）。
+// 2a 單一世界資料＋瀏覽器即時計算：WORLD 集中分區/道路/水/地標
+//   （引用既有常數，不複製座標），worldHeightAt 固定疊加順序產生
+//   同一份高度，3D 地面/俯視圖/之後碰撞與地圖都讀它。不預生高度檔、
+//   不增加下載。只借第 74 層機制，不搬其程式碼/座標/數值。
+// 疊加順序（固定，後者覆蓋/混合前者）：
+//   海床基底 → 草地裙邊 → 平地主城 → 商路走廊 → 涼亭平台
+export const WORLD = {
+  version: 'f007-world-1-2a-proposal',
+  coords: 'demo 米制，x 東、z 南，y 高',
+  zones: [
+    { id: 'lectio-plain', kind: 'city-plain', ref: 'LECTIO_PLAIN' },
+    { id: 'grass-apron-nw', kind: 'grassland', center: [8, -330], rx: 185, rz: 118, groundY: 2.7 },
+    { id: 'sea-se', kind: 'sea', ref: 'LECTIO_PLAIN.seaY/seaRx/seaRz', sector: 'south-to-southeast' },
+    { id: 'mountain-city', kind: 'anchor-only', at: [255, -205] }, // 山城不搬（第 3 步）
+  ],
+  roads: [
+    { id: 'caravan-new', kind: '商路（新路，更平）', ref: 'CARAVAN_ROUTE', bridge: 'CARAVAN_BRIDGE' },
+    { id: 'old-coastal-defense', kind: '舊路海防山路（保留不動）', ref: 'ROAD_DESTINATIONS.oldRoad' },
+  ],
+  water: [{ id: 'sea', y: -0.05, sector: 'south-to-southeast' }],
+  landmarks: 'CARAVAN_LANDMARKS + LECTIO_PLAIN_LANDMARKS',
+  layers: ['seabed', 'grass-apron', 'lectio-plain', 'caravan-corridor', 'pavilion-platform'],
+};
+const _apron = WORLD.zones[1];
+export function grassApronE(x, z) {
+  const dx = (x - _apron.center[0]) / _apron.rx, dz = (z - _apron.center[1]) / _apron.rz;
+  const ang = Math.atan2(dz, dx);
+  // 海岸不規則：低頻角度噪聲，避免完美橢圓盤感（確定性，2D/3D 同值）。
+  const wobble = 1 + .055 * Math.sin(ang * 3 + 1.2) + .035 * Math.sin(ang * 7 - .6);
+  return Math.hypot(dx, dz) / wobble;
+}
+// 草地裙邊高度：核心緩丘、邊緣沉入海床；橢圓外 null（交回海/既有地形）。
+export function grassApronHeightAt(x, z) {
+  const e = grassApronE(x, z);
+  if (e > 1) return null;
+  const hills = .55 * Math.sin(x * .021 + .8) * Math.cos(z * .027 - .4) * _smooth(.25, .8, e);
+  let h = _apron.groundY + hills;
+  h += (-2.4 - h) * _smooth(.82, 1, e); // 岸緣入海，不留直角 sheet 邊
+  // 東南留海扇區（相對平地中心 x>118 且 z>-254）：漸沉入海床，
+  // 高度函式與 mesh 同一規則，扇區邊不留懸崖/破洞。
+  if (x > 118 && z > -254) {
+    const into = Math.min(x - 118, z + 254);
+    h += (-2.4 - h) * _smooth(0, 42, into);
+  }
+  return h;
+}
+export function caravanInfo(x, z) {
+  let best = { d: Infinity, y: 0 };
+  for (let i = 0; i < CARAVAN_ROUTE.length - 1; i++) {
+    const [ax, az, ay] = CARAVAN_ROUTE[i], [bx, bz, by] = CARAVAN_ROUTE[i + 1];
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+    if (d < best.d) best = { d, y: ay + (by - ay) * t };
+  }
+  return best;
+}
+// 單一高度真相（2a 即時計算）：回傳 {h, source}，source 供遮罩/地圖/除錯。
+export function worldSampleAt(x, z) {
+  let h = -2.4, source = 'seabed';
+  const apron = grassApronHeightAt(x, z);
+  if (apron !== null && apron > h) { h = apron; source = 'grass-apron'; }
+  const plain = lectioPlainHeightAt(x, z);
+  if (plain !== null) {
+    // 岸緣混合：plain 岸坡沉至海床處不硬覆蓋草地裙邊，避免 e=1 跳高。
+    const w = apron === null ? 1 : 1 - _smooth(.86, 1, lectioPlainE(x, z));
+    h = h * (1 - w) + plain * w;
+    if (w > .5) source = 'lectio-plain';
+  }
+  const road = caravanInfo(x, z);
+  if (road.d < 7) { // 商路走廊：路心全權、邊緣漸入地形，橋面高即路面高
+    const w = 1 - _smooth(2.6, 7, road.d);
+    h += (road.y - h) * w;
+    if (w > .5) source = 'caravan-corridor';
+  }
+  const PF = CARAVAN_PAVILION.platform;
+  if (Math.abs(x - CARAVAN_PAVILION.x) <= PF.hw && Math.abs(z - CARAVAN_PAVILION.z) <= PF.hd) {
+    h = Math.max(h, PF.topY); source = 'pavilion-platform';
+  }
+  return { h, source };
+}
+export function worldHeightAt(x, z) { return worldSampleAt(x, z).h; }
+
+// 補地面 mesh：偶數分塊、頂點色草原分帶，高度只問 grassApronHeightAt；
+// 東南扇區不鋪（留海）：以平地中心為原點，方向落在東南象限且在
+// 平地橢圓外者跳過，避免草地蓋掉東南海面。
+export function buildGrassApron(THREE, scene) {
+  const SEG_X = 96, SEG_Z = 64;
+  const x0 = _apron.center[0] - _apron.rx, z0 = _apron.center[1] - _apron.rz;
+  const pos = [], col = [], idx = [];
+  const cA = [.33, .49, .26], cB = [.41, .55, .30], cC = [.49, .59, .33], cSand = [.83, .76, .58];
+  for (let j = 0; j <= SEG_Z; j++) for (let i = 0; i <= SEG_X; i++) {
+    const x = x0 + (2 * _apron.rx * i) / SEG_X, z = z0 + (2 * _apron.rz * j) / SEG_Z;
+    const h = grassApronHeightAt(x, z) ?? -2.4;
+    pos.push(x, h, z);
+    const n = Math.sin(x * .013 + z * .019) + .6 * Math.sin(x * .037 - z * .011 + 2);
+    let c = n > .35 ? cB : cA;
+    if (n > 1.05) c = cC;
+    if (h < .7) c = cSand;
+    col.push(...c);
+  }
+  const P = LECTIO_PLAIN;
+  for (let j = 0; j < SEG_Z; j++) for (let i = 0; i < SEG_X; i++) {
+    const cx = x0 + (2 * _apron.rx * (i + .5)) / SEG_X;
+    const cz = z0 + (2 * _apron.rz * (j + .5)) / SEG_Z;
+    if (grassApronE(cx, cz) > 1.02) continue;
+    // 東南留海由 grassApronHeightAt 扇區漸沉處理，mesh 不硬切邊。
+    const a = j * (SEG_X + 1) + i, b = a + 1, c = a + SEG_X + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .97, flatShading: true }));
+  mesh.receiveShadow = true; mesh.name = 'world-grass-apron-nw';
+  scene.add(mesh);
+  return { mesh, segments: [SEG_X, SEG_Z], triangles: idx.length / 3 };
 }
