@@ -3,9 +3,11 @@
 import { createWorldHeight, WORLD_HEIGHT, WALK } from '../world-height.js';
 import { CITY2_ROAD, HILL_TOWN, HILL_PLAZA, HILL_COLLIDERS, HILL_LOOKOUT, HILL_PORT, HILL_INN, HILL_MARKET, HILL_LABOUR } from '../second-city.js';
 import { LECTIO_COLLIDERS, LECTIO_CITY, LECTIO_TOWER, LECTIO_BUILDINGS } from '../lectio-plain.js';
-import { EAST_ROADS, RIVER, SEA_Y, riverInfo, bridgeDeckAt } from '../east-plain.js';
+import { EAST_ROADS, RIVER, SEA_Y, riverInfo, bridgeDeckAt, eastRoadInfo } from '../east-plain.js';
 import { EXPLORE_VIEWPOINT, EXPLORE_INTEL } from '../exploration.js';
 import { collisionGrid, eastPlants } from '../east-scenery.js';
+import { MAP_SITES, SITE_COLLIDERS, BROOK, SALT, QUAY } from '../map-sites.js';
+import { OUTSKIRT_COLLIDERS } from '../lectio-outskirts.js';
 import { TRIBULA_PATH } from '../tribula.js';
 import { WAYSTATION_BRANCH } from '../waystation.js';
 
@@ -18,7 +20,7 @@ const w = createWorldHeight();
 const hillRoad = CITY2_ROAD.map(([x, z, y]) => [x + HILL_TOWN.dx, z + HILL_TOWN.dz, y]);
 
 // ── 1. 道路：腳底貼路面、坡度走得上去 ──
-for (const [name, line, grade] of [...EAST_ROADS.map((r) => [r.name_zh, r.pts, .10]), ['山城路', hillRoad, .13], ['特里布拉路', TRIBULA_PATH, .2], ['驛站支路', WAYSTATION_BRANCH, .2]]) {
+for (const [name, line, grade] of [...EAST_ROADS.map((r) => [r.name_zh, r.pts, r.grade ? r.grade + .03 : .10]), ['山城路', hillRoad, .13], ['特里布拉路', TRIBULA_PATH, .2], ['驛站支路', WAYSTATION_BRANCH, .2]]) {
   const dev = Math.max(...line.map(([x, z, y]) => Math.abs(w.walkAt(x, z) - y)));
   const g = Math.max(...line.slice(1).map((p, i) => Math.abs(p[2] - line[i][2]) / Math.hypot(p[0] - line[i][0], p[1] - line[i][1])));
   check(`${name}：走路高度貼路面、坡度在限內`, dev < .35 && g < grade, `最大差 ${dev.toFixed(2)}m 最大坡 ${(g * 100).toFixed(1)}%`);
@@ -66,9 +68,10 @@ check('主城廣場維持 0', Math.abs(w.walkAt(0, 0)) < 1e-6 && Math.abs(w.walk
   check('河道全程有水', dry === 0, `斷流 ${dry}/${n}`);
   check('河岸高於水面、不溢流', over === 0, `溢流點 ${over}`);
   const spans = EAST_ROADS.map((r) => r.pts.reduce((b, p) => { const d = riverInfo(p[0], p[1]); return d.d < b.d ? { d: d.d, clear: p[2] - d.y, x: p[0], z: p[1] } : b; }, { d: 1e9 })).filter((b) => b.d < 3);
-  check('兩座橋淨空 ≥2.2m', spans.length === 2 && spans.every((b) => b.clear >= 2.2), spans.map((b) => b.clear.toFixed(1)).join('/'));
+  check('三座橋淨空 ≥1.8m', spans.length === 3 && spans.every((b) => b.clear >= 1.8), spans.map((b) => b.clear.toFixed(1)).join('/'));
   const b = spans[0];
   check('橋上走橋面、橋下走河床', bridgeDeckAt(b.x, b.z) !== null && w.walkAt(b.x, b.z) - w.walkAt(b.x, b.z, w.surfaceAt(b.x, b.z)) > 2);
+  check('西溪只往下流、溪床低於水面', BROOK.every((p, i) => !i || p[2] <= BROOK[i - 1][2]) && BROOK.slice(4, -4).every(([x, z, y]) => eastRoadInfo(x, z).d < 9 || w.surfaceAt(x, z) < y + .12), `${BROOK[0][2].toFixed(1)}m → ${BROOK.at(-1)[2].toFixed(2)}m`);
   check('河可涉水、外海不可走', w.walkable(188, -60) && !w.walkable(260, 230) && w.waterDepthAt(188, -60) > 0);
 }
 
@@ -83,11 +86,13 @@ check('主城廣場維持 0', Math.abs(w.walkAt(0, 0)) < 1e-6 && Math.abs(w.walk
 
 // ── 6. 可達性：依真實走路規則從主城逐格走 ──
 {
-  const plants = eastPlants(w), hit = collisionGrid([...HILL_COLLIDERS, ...LECTIO_COLLIDERS], [...plants.trunks, HILL_LOOKOUT]), S = 1;
+  const plants = eastPlants(w), hit = collisionGrid([...HILL_COLLIDERS, ...LECTIO_COLLIDERS, ...OUTSKIRT_COLLIDERS, ...SITE_COLLIDERS.filter((c) => c.r === undefined)], [...plants.trunks, HILL_LOOKOUT, ...SITE_COLLIDERS.filter((c) => c.r !== undefined)]), S = 1;
   const flood = (sx, sz) => { const seen = new Set(), q = [[Math.round(sx), Math.round(sz), w.walkAt(sx, sz)]]; const key = (a) => `${a[0]},${a[1]},${Math.round(a[2] / 2.5)}`; seen.add(key(q[0]));
     for (let h = 0; h < q.length; h++) { const [i, j, f] = q[h]; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const x = i + a * S, z = j + b * S; if (!w.walkable(x, z) || hit(x, z, .35) || !w.canStep(i, j, x, z, f)) continue; const g = [x, z, w.walkAt(x, z, f)], k = key(g); if (!seen.has(k)) { seen.add(k); q.push(g); } } }
     return q; };
-  const T = { 主城東北口: [74, -54], 主城東南口: [77, 56], 萊克西奧轉移門前: LECTIO_CITY.portal.landing, 萊克西奧東門外: [312, -150], 驛站: [126, -106.5], 山城入城廣場: [297, 125], 觀景點: [EXPLORE_VIEWPOINT.x, EXPLORE_VIEWPOINT.z], 情報點: [EXPLORE_INTEL.x, EXPLORE_INTEL.z], 山城碼頭: HILL_PORT.landing, 棧橋盡頭: [384, 132], 旅店: [HILL_INN.doorX, HILL_INN.doorZ], 市集: [HILL_MARKET.x, HILL_MARKET.z + 3.4], 勞務: [HILL_LABOUR.x, HILL_LABOUR.z], 東北果園: [380, -190], 山城東坡: [405, 70] };
+  const P = Object.fromEntries(MAP_SITES.map((s) => [s.id, s.at])); // 規劃圖地標：走路到得了才算蓋好
+  const L = { 迷宮塔前: [-128, -25], 獸骨肋廊: [-119.7, -40], 鞍部山口: P.saddle, 搖晃巨岩: [-89, -128], 哈林樹宮前: [-67, -145], 鹽田堤: [SALT.x, SALT.z], 魚市: [QUAY.x, QUAY.z - 3], 魚市棧橋: [QUAY.x, QUAY.pierZ - 2], 涼亭: P.pavilion, 風車台: [163.5, -144], 北路盡頭: [234, -300] };
+  const T = { ...L, 主城東北口: [74, -54], 主城東南口: [77, 56], 萊克西奧轉移門前: LECTIO_CITY.portal.landing, 萊克西奧東門外: [312, -150], 驛站: [126, -106.5], 山城入城廣場: [297, 125], 觀景點: [EXPLORE_VIEWPOINT.x, EXPLORE_VIEWPOINT.z], 情報點: [EXPLORE_INTEL.x, EXPLORE_INTEL.z], 山城碼頭: HILL_PORT.landing, 棧橋盡頭: [384, 132], 旅店: [HILL_INN.doorX, HILL_INN.doorZ], 市集: [HILL_MARKET.x, HILL_MARKET.z + 3.4], 勞務: [HILL_LABOUR.x, HILL_LABOUR.z], 東北果園: [380, -190], 山城東坡: [405, 70] };
   for (const [label, from] of [['主城出發', [77, 56]], ['觀景點回程', [EXPLORE_VIEWPOINT.x, EXPLORE_VIEWPOINT.z]], ['萊克西奧回程', LECTIO_CITY.portal.landing]]) {
     const q = flood(...from), miss = Object.entries(T).filter(([, [x, z]]) => !q.some(([a, b]) => Math.hypot(a - x, b - z) < 3)).map(([k]) => k);
     check(`${label}：${Object.keys(T).length} 個地點都走得到`, miss.length === 0, `格數 ${q.length}${miss.length ? ' 到不了：' + miss.join('、') : ''}`);

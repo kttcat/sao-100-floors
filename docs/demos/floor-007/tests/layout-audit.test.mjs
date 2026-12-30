@@ -175,7 +175,7 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
   check('map plan svg single source', src('floor-007-plan.svg').includes('viewBox="-450 -450 900 900"')
     && src('floor-007-plan-en.svg').includes('viewBox="-450 -450 900 900"')
     && indexSrc.includes("'./floor-007-plan.svg'") && indexSrc.includes("'./floor-007-plan-en.svg'")
-    && blockout.pois.length === 18 // +山城與兩座橋
+    && blockout.pois.length === 27 // +山城、兩座橋、規劃圖地標
     && blockout.pois.some((q) => q.name === '萊克西奧' && !q.provisional && q.x === 255 && q.z === -150)
     && blockout.pois.some((q) => q.name === '港區山城' && q.x === 300 && q.z === 60));
   // rotate(角度 x y) 只繞點旋轉、不搬位置：地標色塊曾全部疊在原點
