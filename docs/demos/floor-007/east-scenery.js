@@ -4,7 +4,7 @@
 import { EAST_ROADS, RIVER, RIVER_HALF, BRIDGE_CLEAR, LECTIO_CORE, SEA_Y, eastRoadInfo, riverInfo, shoreDistance } from './east-plain.js';
 import { LECTIO_WINDMILLS } from './lectio-plain.js';
 import { OUTSKIRT_BUILDINGS } from './lectio-outskirts.js';
-import { terraceRows, QUAY, PAVILION } from './map-sites.js';
+import { siteClear, terraceRows, QUAY, PAVILION, ESTATE_PADS, coveInside, inCove } from './map-sites.js';
 import { addGroundDetail } from './ground-detail.js';
 import { groundTint, fieldAt, FIELDS } from './ground-tint.js';
 
@@ -21,7 +21,7 @@ export function eastPlants(world, { eco = false } = {}) {
   const h = world.surfaceAt, cityR = (x, z) => Math.hypot(x - LECTIO_CORE.x, z - LECTIO_CORE.z);
   const slope = (x, z) => Math.hypot(h(x + 1.2, z) - h(x - 1.2, z), h(x, z + 1.2) - h(x, z - 1.2)) / 2.4;
   const hill = (x, z) => Math.hypot((x - 300) / 92, (z - 60) / 76);
-  const free = (x, z, road = 5) => x > 118 && x < 436 && z > -292 && eastRoadInfo(x, z).d > road && cityR(x, z) > 55 && hill(x, z) > 1.04
+  const free = (x, z, road = 5) => ESTATE_PADS.every((p) => Math.abs(x - p[0]) > p[2] + 2.5 || Math.abs(z - p[1]) > p[3] + 4) && x > 118 && x < 436 && z > -292 && eastRoadInfo(x, z).d > road && cityR(x, z) > 55 && hill(x, z) > 1.04
     && Math.hypot(x - 128, z + 118) > 26 && !LECTIO_WINDMILLS.some((m) => Math.hypot(x - m.x, z - m.z) < 7)
     && !OUTSKIRT_BUILDINGS.some((b) => Math.hypot(x - b.x, z - b.z) < b.w * .5 + 4) && Math.hypot(x - PAVILION.x, z - PAVILION.z) > 9 && !(Math.abs(x - QUAY.x) < 17 && z > 82);
   const put = (list, x, z, s, extra) => list.push({ x, z, y: h(x, z), s, r: rng() * 6.28, k: rng(), ...extra });
@@ -47,7 +47,7 @@ export function eastPlants(world, { eco = false } = {}) {
   for (const road of EAST_ROADS) { if (['caravan', 'saddle', 'fairwest', 'boulder'].includes(road.id)) continue; let acc = 0; for (let i = 1; i < road.pts.length; i++) {
     const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az) || 1; acc += l;
     const near = cityR(bx, bz) < 104, gap = near ? 7.5 : 34; if (acc < gap || cityR(bx, bz) < 55 || riverInfo(bx, bz).d < 15 || bz < -285 || Math.hypot(bx, bz) < 120) continue; acc = 0;
-    for (const s of near ? [-1, 1] : [i % 2 ? 1 : -1]) { const x = bx - (bz - az) / l * s * 4.9, z = bz + (bx - ax) / l * s * 4.9; if (eastRoadInfo(x, z).d > 4.2) put(out.cypress, x, z, .95 + rng() * .3); } } }
+    for (const s of near ? [-1, 1] : [i % 2 ? 1 : -1]) { const x = bx - (bz - az) / l * s * 4.9, z = bz + (bx - ax) / l * s * 4.9; if (eastRoadInfo(x, z).d > 4.2 && siteClear(x, z)) put(out.cypress, x, z, .95 + rng() * .3); } } }
   out.trunks = [...out.olive, ...out.river, ...out.pine, ...out.palm, ...out.cypress].map((p) => ({ x: p.x, z: p.z, r: .38 * p.s }));
   return out;
 }
@@ -188,7 +188,7 @@ export function bakeSeaDepth(THREE, world, { x0, z0, w, d, step = 4, quayR = 99 
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + (i + .5) * w / nx, z = z0 + (j + .5) * d / nz, r = Math.hypot(x, z);
     let dep = SEA_Y - world.heightAt(x, z);
-    if (r < quayR + 14) dep = Math.min(dep, (r - quayR) * .16); // 主城環港步道是石岸：從岸壁起算
+    if (r < quayR + 14 && coveInside(x, z) < -6 && !(inCove(x, z) && Math.abs(x) < 33)) dep = Math.min(dep, (r - quayR) * .16); // 主城環港步道是石岸：從岸壁起算
     const o = (j * nx + i) * 4; data[o] = Math.round(128 + 127 * Math.sign(dep) * Math.sqrt(clamp01(Math.abs(dep) / 9))); data[o + 3] = 255;
   }
   const t = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;

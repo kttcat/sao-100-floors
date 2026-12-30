@@ -347,9 +347,9 @@ export function buildSea(THREE, mat, mesh, scene, { depthMap }) {
         caustic = pow(max(caustic / 3.0, 0.0), 3.0);
         diffuseColor.rgb += caustic * (1.0 - absorb) * vec3(0.35, 0.42, 0.40);
         // 動態泡沫：依海岸距離 shore 產生波紋帶，取代長方形白浪條。
-        float foamBand = smoothstep(24.0, 2.0, shoreD) * 0.75;
+        float foamBand = smoothstep(17.0, 2.0, shoreD) * 0.6;
         float foamWave = .5 + .5 * sin(shoreD * 0.95 + uSeaTime * 1.15 + sin(vSeaWorld.x * .11 + vSeaWorld.z * .07) * 2.4);
-        float foam = foamBand * smoothstep(.62, .95, foamWave);
+        float foam = foamBand * smoothstep(.72, .98, foamWave) * (.35 + .65 * smoothstep(-.2, .7, sin(vSeaWorld.x * .23 + uSeaTime * .2) + sin(vSeaWorld.z * .31 - vSeaWorld.x * .12))); // 浪花斷續成段，不連成等高線條紋
         // 岸緣蕾絲泡沫：貼著護岸石階（shoreD≈0）的呼吸白邊＋第二道碎浪，隨時間漲退淡出。
         float lace = smoothstep(3.2, .4, abs(shoreD - 1.1 - sin(uSeaTime * .9 + (vSeaWorld.x + vSeaWorld.z) * .05) * .8));
         float laceBreak = .55 + .45 * sin(vSeaWorld.x * .9 + sin(vSeaWorld.x * .21) * 3.0 - uSeaTime * 1.3);
@@ -421,12 +421,12 @@ export function buildHarbourBoats(THREE, mesh, scene, { eco = false } = {}) {
   const sailMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .85, side: THREE.DoubleSide });
   const wakeMat = new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: .28, depthWrite: false });
   const specs = [
-    { x: -72, z: 112, scale: 1.0, speed: 1.15, dir: 1, yacht: false },
-    { x: -28, z: 132, scale: 1.25, speed: .85, dir: -1, yacht: true },
-    { x: 18, z: 108, scale: .85, speed: 1.35, dir: 1, yacht: false },
-    { x: 58, z: 142, scale: 1.45, speed: .7, dir: -1, yacht: true },
-    { x: 92, z: 118, scale: .95, speed: 1.05, dir: 1, yacht: false },
-    { x: -105, z: 150, scale: 1.15, speed: .75, dir: 1, yacht: false },
+    { x: -72, z: 138, scale: 1.0, speed: 1.15, dir: 1, yacht: false },
+    { x: -28, z: 150, scale: 1.25, speed: .85, dir: -1, yacht: true },
+    { x: 18, z: 143, scale: .85, speed: 1.35, dir: 1, yacht: false },
+    { x: 58, z: 158, scale: 1.45, speed: .7, dir: -1, yacht: true },
+    { x: 92, z: 134, scale: .95, speed: 1.05, dir: 1, yacht: false },
+    { x: -105, z: 166, scale: 1.15, speed: .75, dir: 1, yacht: false },
   ].slice(0, eco ? 3 : 6);
   const boats = specs.map((spec, i) => {
     const g = new THREE.Group();
@@ -791,7 +791,7 @@ export function buildTerraceAvenue(THREE, mat, mesh, scene) {
 export function buildBoardwalk(THREE, mat, mesh, scene) {
   const g = new THREE.Group(); scene.add(g);
   const dummy = new THREE.Object3D();
-  const planks = new THREE.InstancedMesh(new THREE.BoxGeometry(1.86, .14, 4.8), mat.trunk, 64);
+  const planks = new THREE.InstancedMesh(new THREE.BoxGeometry(1.86, .14, 4.8), mat.white, 64);
   let n = 0;
   for (let x = -42; x <= 42 && n < 43; x += 2) {                                   // 東西向主棧道 z=62
     dummy.position.set(x, .34, 62); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
@@ -817,9 +817,9 @@ export function buildBoardwalk(THREE, mat, mesh, scene) {
   }
   steps.count = sn; steps.receiveShadow = true; g.add(steps);
   for (const sz of [59.9, 64.1]) {                                                 // 棧道邊樑
-    mesh(new THREE.BoxGeometry(86, .3, .35), mat.trunk, 0, .18, sz, g);
+    mesh(new THREE.BoxGeometry(86, .3, .35), mat.white, 0, .18, sz, g);
   }
-  const canopyMats = [mat.cobalt, mat.white, mat.banner];
+  const canopyMats = [0x7a2434, 0xf4efe2, 0xd9c08f].map((color) => new THREE.MeshStandardMaterial({ color, roughness: .85, side: THREE.DoubleSide })); // 酒紅、象牙、香檳：與廣場同色系
   [-35, -21, -7, 7, 21, 35].forEach((x, i) => {                                    // 陽傘＋躺椅
     const z = 67.5;
     mesh(new THREE.CylinderGeometry(.06, .06, 2.9, 8), mat.white, x, 1.45, z, g);
@@ -945,8 +945,6 @@ export function buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBak
   // ---- 懸鏈線彩旗 ----
   const spans = [
     [[-6, 4.6, -54], [6, 4.6, -54]], [[-6, 4.6, -34], [6, 4.6, -34]],       // 高台大道兩道
-    [[-9, 13.5, -50], [-20, 7.2, -30]], [[9, 13.5, -50], [20, 7.2, -30]],       // 賭場→鬥技場北出口
-    [[-25, 6.8, -25], [25, 6.8, -25]],                                        // 鬥技場北側橫跨
     [[-35, 4.2, 58], [-7, 4.2, 58]], [[7, 4.2, 58], [35, 4.2, 58]]           // 海濱棧道
   ];
   const ropeMat = new THREE.MeshStandardMaterial({ color: 0x6b543a, roughness: 1 });
@@ -992,7 +990,7 @@ export function buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBak
   flagGeo.translate(0, -.55, 0); // 頂邊掛繩，向下垂
   const flagMat = new THREE.MeshStandardMaterial({ roughness: .85, side: THREE.DoubleSide });
   const flags = new THREE.InstancedMesh(flagGeo, flagMat, flagSpots.length);
-  const flagPalette = [0x2456a6, 0xf4f3d6, 0xa63d40, 0xd9a441, 0x2d8a6e].map(c => new THREE.Color(c));
+  const flagPalette = [0xf4efe2, 0xd9c08f, 0x7a2434, 0xf4efe2, 0xc9a86a].map(c => new THREE.Color(c));
   flagSpots.forEach((s, i) => flags.setColorAt(i, flagPalette[i % flagPalette.length]));
   flags.instanceColor.needsUpdate = true;
   flags.castShadow = false; flags.receiveShadow = false;
@@ -1016,7 +1014,6 @@ export function buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBak
   const decalSpots = [
     // [x, z, 半徑x, 半徑z]；棕櫚讀 PALM_LAYOUT、花槽對齊大道實物 (±4.9,-34.9)，搬家自動跟
     ...PALM_LAYOUT.map(([x, z, s]) => [x, z, 3.4 * s, 2.6 * s]),
-    [-8.5, 0, 4.6, 3.8], [8.5, 0, 4.2, 2.6],                                       // 巨蟹／鬣犬
     [0, -78, 15.5, 15.5], [-10.5, -78, 3.2, 3.2], [10.5, -78, 3.2, 3.2],           // 大賭場＋雙塔
     [-35, 67.5, 3, 3], [-21, 67.5, 3, 3], [-7, 67.5, 3, 3], [7, 67.5, 3, 3], [21, 67.5, 3, 3], [35, 67.5, 3, 3], // 陽傘
     [-4.9, -34.9, 1.6, 1.6], [4.9, -34.9, 1.6, 1.6],                               // 大道花槽
@@ -1048,31 +1045,10 @@ export function buildGroundingDetails(THREE, mat, mesh, scene, createGeometryBak
   };
 }
 
-// baker 手刻焦點建築：凹凸石塊牆（鬥技場外圈＋大道基座）、8 座拱門拱肋＋金邊、
-// 賭場條紋垂墜帆布棚、白屋屋簷線腳——全部烘焙頂點色 AO 合併成單一 Mesh。
+// baker 手刻焦點建築（舊鬥技場外牆與拱門已隨場地移入地下）：賭場條紋垂墜帆布棚、白屋屋簷線腳——全部烘焙頂點色 AO 合併成單一 Mesh。
 export function buildBakedArchitecture(THREE, scene, createGeometryBaker) {
-  const baker = createGeometryBaker(THREE);
   const M = (x,y,z,ry=0,rx=0,rz=0)=>new THREE.Matrix4().compose(
     new THREE.Vector3(x,y,z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)), new THREE.Vector3(1,1,1));
-  const stones=[0xe9cba0,0xf2d6aa,0xe6c19c,0xcfaf94,0xf6e4c7,0xffffff];
-  // 鬥技場外圈三層凹凸石塊（逐層壓暗靠 baker AO＋色階）
-  for(let row=0;row<3;row++) for(let i=0;i<72;i++){
-    const a=i/72*Math.PI*2 + (row%2)*.044, r=35.6+((i*7+row*3)%3)*.14;
-    baker.add(new THREE.BoxGeometry(2.9,.62,.55),
-      {matrix:M(Math.cos(a)*r,.35+row*.64,Math.sin(a)*r,-a+Math.PI/2),color:stones[(i+row*2)%stones.length]});
-  }
-  // 8 座拱門：分段拱肋（strip 等效）＋金色鑲邊＋柱身石塊
-  for(let gI=0;gI<8;gI++){ const a=gI/8*Math.PI*2, cx=Math.cos(a)*36, cz=Math.sin(a)*36, ry=-a+Math.PI/2;
-    const local=(lx,ly,lz)=>[cx+lx*Math.cos(ry)+lz*Math.sin(ry),ly,cz-lx*Math.sin(ry)+lz*Math.cos(ry)];
-    for(const sx of [-2.1,2.1]) for(let row=0;row<6;row++){ const [x,y,z]=local(sx,.55+row*1.02,0);
-      baker.add(new THREE.BoxGeometry(1.05,.96,1.25),{matrix:M(x,y,z,ry),color:stones[(row+gI)%stones.length]}); }
-    for(let s=0;s<12;s++){ const t=s/11*Math.PI, lx=Math.cos(t)*2.1, ly=6.2+Math.sin(t)*2.1;
-      const [x,y,z]=local(lx,ly,0);
-      baker.add(new THREE.BoxGeometry(.78,.62,1.3),{matrix:M(x,y,z,ry,0,t+Math.PI/2),color:0xffffff});
-      const [gx,gy,gz]=local(Math.cos(t)*2.62,6.2+Math.sin(t)*2.62,.68);
-      baker.add(new THREE.BoxGeometry(.5,.3,.18),{matrix:M(gx,gy,gz,ry,0,t+Math.PI/2),color:0xd9a441}); }
-  }
-  const mesh=baker.build({roughness:.88}); mesh.name='bakedArchitecture'; scene.add(mesh);
   // 賭場迎賓藍白條紋垂墜帆布棚：連續曲面 panel 網格（共用取樣函式，零方塊拼湊、零懸空）。
   const awningBaker = createGeometryBaker(THREE);
   const V = THREE.Vector3;
@@ -1118,7 +1094,7 @@ export function buildBakedArchitecture(THREE, scene, createGeometryBaker) {
   const awning = awningBaker.build({ roughness: .85, side: THREE.DoubleSide });
   awning.name = 'awningPanels'; scene.add(awning);
   // 白屋線腳／窗框已移入 buildHouses 局部群組貼合牆面，此處不再放世界座標浮空件。
-  return mesh;
+  return awning;
 }
 // 生活小物密度：窗框／花盆紅花／門階／曬衣繩彩衣／牆腳污漬貼片，烘焙合併零新增 draw call 負擔。
 export function buildLifeProps(THREE, scene, createGeometryBaker) {
@@ -1126,56 +1102,14 @@ export function buildLifeProps(THREE, scene, createGeometryBaker) {
   const M=(x,y,z,ry=0,rx=0,rz=0)=>new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),new THREE.Vector3(1,1,1));
   const cols=[0xa63d40,0x2456a6,0xffd166,0x4d8b57,0xfff4d8,0xd96c47];
-  for(let i=0;i<28;i++){ const side=i%2?1:-1, x=side*(7.4+(i%3)*1.1), z=-45+i*1.55;
-    baker.add(new THREE.CylinderGeometry(.3,.22,.55,9),{matrix:M(x,.28,z),color:0xb75d43}); // 花盆
+  for(let i=0;i<8;i++){ const side=i%2?1:-1, x=side*(7.4+(i%3)*1.1), z=-45+i*1.2; // 只留迎賓大道兩側，廣場內改由大理石花槽負責
+    baker.add(new THREE.CylinderGeometry(.3,.22,.55,9),{matrix:M(x,.28,z),color:0xe9e3d6}); // 大理石花盆
     baker.add(new THREE.SphereGeometry(.34,8,6),{matrix:M(x,.72,z),color:cols[i%cols.length]}); // 紅花團
-    baker.add(new THREE.BoxGeometry(1.5,.18,.8),{matrix:M(side*6.6,.09,z+.6),color:0xe6c19c}); // 門階
+    baker.add(new THREE.BoxGeometry(1.5,.18,.8),{matrix:M(side*6.6,.09,z+.6),color:0xe9e3d6}); // 門階
   }
-  // 曬衣繩：移出迎賓大道正中央，改掛大道兩側巷弄（x=±10.5，沿 z 向），不擋賭場視線。
-  // 繩段沿 z 懸鏈下垂，彩衣薄片轉 90° 面向大道；支柱落地，避免懸空感。
-  for(const side of [-1,1]) for(let line=0;line<3;line++){
-    const x=side*10.5, z0=-44+line*4.2;
-    for(const pz of [z0,z0+3.6])
-      baker.add(new THREE.CylinderGeometry(.06,.08,3.9,7),{matrix:M(x,1.95,pz),color:0x8a6847});
-    for(let s=0;s<7;s++){ const t=s/6, z=z0+t*3.6, y=3.85-Math.sin(t*Math.PI)*.45;
-      baker.add(new THREE.BoxGeometry(.05,.05,.62),{matrix:M(x,y,z,0,Math.cos(t*Math.PI)*.14,0),color:0x8a6847});
-      if(s%2===1) baker.add(new THREE.BoxGeometry(.05,.95,.8),{matrix:M(x,y-.5,z),color:cols[(line+s+(side>0?3:0))%cols.length]});
-    } }
-  // 牆腳污漬貼片（鬥技場外圈＋賭場基座）
-  for(let i=0;i<40;i++){ const a=i/40*Math.PI*2;
-    baker.add(new THREE.BoxGeometry(2.4,.7,.06),{matrix:M(Math.cos(a)*35.25,.36,Math.sin(a)*35.25,-a+Math.PI/2),color:0x9b8a72}); }
+  // 牆腳污漬貼片（賭場基座）
   for(let i=0;i<12;i++) baker.add(new THREE.BoxGeometry(2.2,.8,.06),{matrix:M(-12+i*2.2,.4,-63.92),color:0x9b8a72}); // 高台南面 z=-64 外貼
   const mesh=baker.build({roughness:.95}); mesh.name='lifeProps'; scene.add(mesh);
   return mesh;
 }
 
-// 地形三層高差：南側石階護岸（廣場→沙灘→海）＋鬥技場外圈階梯台地＋賭場南側台階，
-// 消除圓餅平地感；全部程序化幾何，不抬升既有玩法座標。
-export function buildTerrainTerraces(THREE, mat, mesh, scene, createGeometryBaker) {
-  const g = new THREE.Group(); scene.add(g);
-  // 南側護岸三階：z 68→80 逐階下降，石塊色階靠材質風化＋接地 AO。
-  // 護岸石階：逐塊凹凸石塊烘焙合併（upgraded 版工法），逐層壓暗消除圓餅平貼感。
-  if (createGeometryBaker) {
-    const baker = createGeometryBaker(THREE);
-    const M = (x, y, z) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
-      new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
-    const stones = [0xe6ddca, 0xf0e8d8, 0xe2d6c2, 0xcfc4ae, 0xf6f0e2]; // 護岸石冷白化
-    for (let row = 0; row < 3; row++) {
-      const shade = [.64, .82, 1][row], y = -.12 + row * .32, z = 71.2 - row * 1.15;
-      for (let x = -46; x <= 46; x += 1.85) {
-        const c = new THREE.Color(stones[(Math.abs(Math.floor(x)) + row) % stones.length]).multiplyScalar(shade);
-        baker.add(new THREE.BoxGeometry(1.82, .34, 1.22), { matrix: M(x, y, z), color: c.getHex() });
-      }
-    }
-    const seawall = baker.build({ roughness: .92 }); seawall.name = 'seawallSteps'; g.add(seawall);
-  }
-  // 鬥技場外圈兩層台地環（r 40.5 / 44），南北大道缺口留通路感靠低高度不擋探索。
-  for (const [r, h] of [[40.5, .5], [44.5, .28]]) {
-    const ring = mesh(new THREE.CylinderGeometry(r, r + .6, h, 72, 1, true), mat.stone, 0, h / 2 - .04, 0, g);
-    ring.castShadow = false;
-    const tread = mesh(new THREE.RingGeometry(r - 3.6, r, 72), mat.stone, 0, h - .03, 0, g);
-    tread.rotation.x = -Math.PI / 2; tread.castShadow = false;
-  }
-  // 賭場正面樓梯本身實心落地，唔需支撐墩；高台南面唔再加擋路寬台階。
-  return g;
-}

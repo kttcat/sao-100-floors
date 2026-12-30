@@ -6,7 +6,7 @@
 import { createTerrainField } from './terrain.js';
 import { hillHeightAt, hillRoadInfo, HILL_TOWN, HILL_PATCH, inHillWalkable, city2StairInfo, city2RampInfo, city2LaneDeck, city2PierDeck } from './second-city.js';
 import { plainHeightAt, carveRiver, gradeRoads, bridgeDeckAt, eastRoadInfo, riverInfo, RIVER_HALF, SEA_Y, PLAIN } from './east-plain.js';
-import { siteLand, inSiteWalkable, pierDeckAt, brookInfo, BROOK_HALF } from './map-sites.js';
+import { siteLand, inSiteWalkable, pierDeckAt, coastDeckAt, inCove, brookInfo, BROOK_HALF } from './map-sites.js';
 import { tribulaHeightAt, tribulaMaskAt, inTribulaWalkable, TRIBULA_PATCH } from './tribula.js';
 import { waystationHeightAt, waystationMaskAt, inWaystationWalkable, WAYSTATION_PATCH } from './waystation.js';
 
@@ -135,6 +135,7 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
     if (bridge !== null) out.push(bridge);
     else { const r = eastRoadInfo(x, z); if (r.d <= r.width / 2) out.push(r.y); }
     const pier = pierDeckAt(x, z); if (pier !== null) out.push(pier); // 魚市棧橋
+    const coast = coastDeckAt(x, z); if (coast !== null) out.push(coast); // 南灣石橋、港口棧橋、砲台平台
     if (insetOf(HILL_WORLD, x, z) > 0) {
       const lx = x - HILL_TOWN.dx, lz = z - HILL_TOWN.dz, r = hillRoadInfo(x, z);
       if (r.d <= 2.6) out.push(r.y);
@@ -150,7 +151,7 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
     const r = Math.hypot(x, z);
     let h = surfaceAt(x, z) + W.plazaLiftM * (1 - smoothstep(W.plazaR[0], W.plazaR[1], r));
     for (const d of decksAt(x, z)) if (d > h && d <= feet + WALK.stepUp + .2) h = d;
-    return r < MAIN_R ? Math.max(0, h) : h; // 主城區沿用原規則：溪溝上平走
+    return r < MAIN_R && !inCove(x, z) ? Math.max(0, h) : h; // 南灣缺口照實際地形走；其餘 主城區沿用原規則：溪溝上平走
   };
   /** 能否從 (x,z) 往 (nx,nz) 踏一步：太陡或階太高就擋，往下不擋。 */
   const canStep = (x, z, nx, nz, feet) => {
@@ -168,7 +169,8 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
   };
   /** 可走範圍：主城圓區、特里布拉、驛站、道路沿線、地標、整片東部平原與山城；深水擋下。 */
   const walkable = (x, z) => {
-    if (city2PierDeck(x - HILL_TOWN.dx, z - HILL_TOWN.dz) !== null || pierDeckAt(x, z) !== null) return true;
+    if (city2PierDeck(x - HILL_TOWN.dx, z - HILL_TOWN.dz) !== null || pierDeckAt(x, z) !== null || coastDeckAt(x, z) !== null) return true;
+    if (inCove(x, z)) return waterDepthAt(x, z) < W.wadeM;
     if (Math.hypot(x, z) <= MAIN_R || inTribulaWalkable(x, z) || inWaystationWalkable(x, z) || eastRoadInfo(x, z).d < 6 || inHillWalkable(x, z) || inSiteWalkable(x, z)) return bridgeDeckAt(x, z) !== null || Math.hypot(x, z) <= MAIN_R || waterDepthAt(x, z) < W.wadeM;
     return x > 100 && x < 438 && z > -226 && Math.hypot(x, z) < 436 && waterDepthAt(x, z) < W.wadeM;
   };

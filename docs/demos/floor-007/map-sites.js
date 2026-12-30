@@ -61,12 +61,28 @@ export function brookInfo(x, z) {
 // ── 整地：[x, z, 半寬, 半長, 轉角, 漸變, 高度] ──
 export const SALT = { x: -60, z: 104, hw: 17, hd: 10, ry: -.12, y: .42 };
 export const QUAY = { x: 111, z: 91.5, hw: 13, hd: 4.6, ry: 0, y: 1.75, pierZ: 111 };
-const PADS = [[SALT.x, SALT.z, SALT.hw + 2, SALT.hd + 2, SALT.ry, 7, SALT.y], [QUAY.x, QUAY.z, QUAY.hw, QUAY.hd, 0, 3.4, QUAY.y], [131, -20, 5.4, 4.6, 0, 9, 4.6]];
+// 兩家族莊園的整地：商隊大道南側河谷平地，東西各一處（位置為設計選址，非原作座標）
+export const ESTATE_PADS = [[148, 31, 8.6, 17, 0, 6, 1.2], [191, 33, 9.4, 17, 0, 8, 1.8]];
+export const CASTLE = { x: 0, z: 115.5, hw: 12.4, hd: 8.6, y: 1.7, gateX: 8 }; // 海灣外岬角古堡
+/** 海防砲台：半圓石堡，[中心, 半徑, 平台高, 朝海方向]。西守溪口、中守港灣、東守魚市。 */
+export const BASTIONS = [{ id: 'west', x: -83, z: 87, r: 6.4, y: 1.35, face: Math.PI * .72 }, { id: 'mid', x: 64.5, z: 81.5, r: 7.2, y: .42, face: Math.PI * .36 }, { id: 'east', x: 135, z: 85.5, r: 6.2, y: 2.35, face: Math.PI * .5 }];
+const PADS = [[SALT.x, SALT.z, SALT.hw + 2, SALT.hd + 2, SALT.ry, 7, SALT.y], [QUAY.x, QUAY.z, QUAY.hw, QUAY.hd, 0, 3.4, QUAY.y], [131, -20, 5.4, 4.6, 0, 9, 4.6],
+  ...ESTATE_PADS, [CASTLE.x, CASTLE.z, CASTLE.hw + 1, CASTLE.hd + .6, 0, 4.5, CASTLE.y], ...BASTIONS.filter((b) => b.id !== 'mid').map((b) => [b.x, b.z - 2, 4, 2.5, 0, 5, b.y - .12])];
 const boxD = (x, z, p) => { const dx = x - p[0], dz = z - p[1], c = Math.cos(p[4]), s = Math.sin(p[4]); return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - p[2]), Math.max(0, Math.abs(dx * s + dz * c) - p[3])); };
 // 鞍部兩肩：西肩新起一丘，東肩是既有支脈，路從兩者之間最低處過
 const KNOLLS = [[-143, -73, 11, 14], [-139, -50, 5.5, 11], [-104, -140, 4, 13]];
 export const TERRACE = { x0: 116, x1: 154, z0: -88, z1: -27, step: 1.6, base: 2.6 };
 export const terraceMask = (x, z) => smoothstep(0, 9, Math.min(x - TERRACE.x0, TERRACE.x1 - x, z - TERRACE.z0, TERRACE.z1 - z));
+// ── 南灣：木棧道外的白沙灘與港灣，海水真的進到城腳；古堡岬角因此成為隔灣相望的半島 ──
+/** 城區鋪面在南側讓出的缺口（白沙灘＋港灣）：缺口內沒有石地，岸線由這條折線決定。 */
+export const SHORE_LINE = [[-60, 78.74], [-49, 76.4], [-34.5, 75.6], [-31.5, 66.9], [31.5, 66.9], [34.5, 75.6], [49, 76.4], [60, 78.74]];
+export const inCove = (x, z) => { if (z < 66.9 || z > 108 || x < -60 || x > 66) return false; const a = Math.abs(x); return a < 31.5 ? true : z > (a < 34.5 ? lerp(66.9, 75.6, (a - 31.5) / 3) : a < 49 ? lerp(75.6, 76.4, (a - 34.5) / 14.5) : lerp(76.4, 78.74, (a - 49) / 11)); };
+/** 離水線的距離（正＝在水裡，公尺）：北岸是緩灘，兩翼貼著石堤，南岸是岬角。 */
+export function coveInside(x, z) {
+  if (x < -52 || x > 78 || z < 70 || z > 112) return -1e3;
+  const a = Math.abs(x), north = a < 30 ? 82.5 - 1.6 * Math.cos(x * .09) : lerp(80.6, 76.6, clamp01((a - 30) / 5)), south = x > 22 ? 118 : 102.8 - 1.5 * Math.sin(x * .16 + 1) + 14 * smoothstep(8, 24, x);
+  return Math.min(z - north, south - z, x + 41 - 1.6 * Math.sin(z * .4), 1e3);
+}
 /** 在底面 h 上疊加地標整地：丘、梯田、溪溝、整平。 */
 export function siteLand(x, z, h) {
   if (x < -88 && z < 10) for (const [kx, kz, kh, kr] of KNOLLS) { const d2 = ((x - kx) ** 2 + (z - kz) ** 2) / (kr * kr); if (d2 < 6) h += kh * Math.exp(-d2) * (.88 + .12 * Math.sin(x * .5 + z * .37)); }
@@ -80,19 +96,32 @@ export function siteLand(x, z, h) {
     const bed = b.y - .55 + .4 * smoothstep(1.1, BROOK_HALF + .4, b.d), bank = lerp(bed, b.y + .5, smoothstep(BROOK_HALF, BROOK_HALF + 2.4, b.d));
     h = lerp(Math.min(h, bank), h, smoothstep(BROOK_HALF + 2.2, 13, b.d));
   }
+  if (z > 64 && z < 112 && x > -56 && x < 80) {
+    const w = coveInside(x, z);
+    if (z > 66 && Math.abs(x) < 33 && w < 0 && z < 90) h = lerp(.02, -.38, clamp01((z - 67) / 14.5)); // 白沙灘：由棧道緩降到水線
+    if (w > -1.5) h = lerp(h, Math.min(h, -.42 - 3.4 * smoothstep(0, 9, w)), smoothstep(-1.5, 1.2, w));
+  }
   for (const p of PADS) { const d = boxD(x, z, p); if (d < p[5]) h = lerp(p[6], h, smoothstep(0, p[5], d)); }
   return h;
 }
 /** 主城圓區外新增的可走範圍（道路兩側 6m 由 eastRoadInfo 另計）。 */
 export const PIER_HALF = 1.7;
 export const pierDeckAt = (x, z) => (Math.abs(x - QUAY.x) < PIER_HALF && z > QUAY.z + 2 && z < QUAY.pierZ ? QUAY.y + .12 : null);
+/** 海岸架高的踏面：石拱橋、港口棧橋、三座砲台。 */
+export const BRIDGE = { x: 8, z0: 78.5, z1: 105.8, half: 1.7 }, HARBOUR_PIER = { x: -16, z0: 65.4, z1: 96, half: 2.4, y: .55 };
+export function coastDeckAt(x, z) {
+  if (Math.abs(x - BRIDGE.x) < BRIDGE.half && z > BRIDGE.z0 && z < BRIDGE.z1) { const t = (z - BRIDGE.z0) / (BRIDGE.z1 - BRIDGE.z0); return lerp(-.1, 1.62, t) + 1.7 * Math.sin(Math.PI * t); }
+  if (Math.abs(x - HARBOUR_PIER.x) < HARBOUR_PIER.half && z > HARBOUR_PIER.z0 && z < HARBOUR_PIER.z1) return HARBOUR_PIER.y;
+  for (const b of BASTIONS) if (Math.hypot(x - b.x, z - b.z) < b.r) return b.y;
+  return null;
+}
 export function inSiteWalkable(x, z) {
-  return boxD(x, z, PADS[0]) < 3 || boxD(x, z, PADS[1]) < .4 || pierDeckAt(x, z) !== null
+  return coastDeckAt(x, z) !== null || boxD(x, z, [CASTLE.x, CASTLE.z, 0, 0, 0]) < 21 || boxD(x, z, PADS[0]) < 3 || boxD(x, z, PADS[1]) < .4 || pierDeckAt(x, z) !== null
     || Math.hypot(x + 120, z + 40) < 15 || Math.hypot(x + 86, z + 132) < 19 || Math.hypot(x + 60, z + 150) < 15;
 }
 
 /** 隨機散佈的樹石要讓開的地方：鹽田、魚市、溪床、獸骨、岩柱。 */
-export const siteClear = (x, z) => boxD(x, z, PADS[0]) > 4 && boxD(x, z, PADS[1]) > 2 && brookInfo(x, z).d > 3 && !(Math.abs(x + 120) < 9 && z > -64 && z < -14) && !BOULDERS.some((b) => Math.hypot(x - b[0], z - b[1]) < 3.4 * b[2]);
+export const siteClear = (x, z) => !inCove(x, z) && ESTATE_PADS.every((p) => boxD(x, z, [p[0], p[1], p[2] + 1, p[3] + 8, 0]) > 2) && !(Math.abs(x - CASTLE.x) < 17 && Math.abs(z - CASTLE.z) < 13) && BASTIONS.every((b) => Math.hypot(x - b.x, z - b.z) > b.r + 2) && boxD(x, z, PADS[0]) > 4 && boxD(x, z, PADS[1]) > 2 && brookInfo(x, z).d > 3 && !(Math.abs(x + 120) < 9 && z > -64 && z < -14) && !BOULDERS.some((b) => Math.hypot(x - b[0], z - b[1]) < 3.4 * b[2]);
 
 // ── 擺放資料（畫面與碰撞共用）──
 export const BOULDERS = [ // [x, z, 尺度, 是否會搖]
