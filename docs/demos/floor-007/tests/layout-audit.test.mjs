@@ -126,7 +126,7 @@ check('palm colliders follow layout', indexSrc.includes('...PALM_LAYOUT.map(([x,
 // 6) seed 漂移：子流隔離存在；同子種子可重現、不同子種子不同流
 {
   for (const name of [':scatter-trees', ':scatter-rocks', ':stalls', ':veg-palms',
-    ':fill-patches', ':density:', ':facade:', ':crates:'])
+    ':fill-patches', ':density:', ':crates:']) // :facade: 隨舊立面移除；立面改由 volupta-palazzi.js 固定配置
     check(`seed substream ${name}`, terrainSrc.includes(name));
   const a = seededRng('f007-aegean01:stalls'), b = seededRng('f007-aegean01:stalls');
   check('seed reproducible', a() === b() && a() === b());
