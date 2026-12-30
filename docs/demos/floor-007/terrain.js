@@ -4,6 +4,7 @@
 // 可玩核心區（競技場／廣場／賭場台地）由沉積場壓平，不動玩法與碰撞假設。
 
 export const TERRAIN_SEED = 'f007-aegean01';
+import { siteClear } from './map-sites.js';
 import { eastRoadInfo } from './east-plain.js'; // 平原路／濱海路切山、避散佈（單向依賴，無循環）
 import { tribulaPathInfo } from './tribula.js';
 import { addGroundDetail } from './ground-detail.js';
@@ -369,7 +370,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
 
   // 東部平原與海邊由 east-scenery.js 佈置；這裡只留主島範圍，也不壓到道路。
   // 先照原序抽樣再過濾，主島上的既有物件位置不變。
-  const onMain = (p) => !groundAt || ((Math.hypot(p.x, p.z) < 118 || p.x < 84) && eastRoadInfo(p.x, p.z).d > 4.4);
+  const onMain = (p) => !groundAt || ((Math.hypot(p.x, p.z) < 118 || p.x < 84) && eastRoadInfo(p.x, p.z).d > 4.4 && siteClear(p.x, p.z));
   function sample(count, accept) {
     const pts = [];
     let guard = count * 60;
@@ -392,7 +393,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
     new THREE.MeshStandardMaterial({ color: 0x6e5638, roughness: 1 }), treePts.length);
   const canopyIM = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1.35, 1),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), treePts.length);
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), treePts.length);
   treePts.forEach((p, i) => {
     dummy.position.set(p.x, p.f.height + 0.8 * p.s, p.z);
     dummy.rotation.set(0, p.rot, 0.06); dummy.scale.setScalar(p.s);
@@ -414,11 +415,11 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
     && rng() < 0.15 + f.ridge * 0.7 + slope * 0.4); // 岩石避路廊，護石另在路緣
   const rockIM = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(0.9, 0),
-    new THREE.MeshStandardMaterial({ color: 0xa79a84, roughness: 0.95, flatShading: true }), rockPts.length);
+    new THREE.MeshStandardMaterial({ color: 0xc8c2b4, roughness: 0.95, flatShading: true }), rockPts.length);
   rockPts.forEach((p, i) => {
     dummy.position.set(p.x, p.f.height + 0.25 * p.s, p.z);
     dummy.rotation.set(rng() * 3, p.rot, rng() * 3);
-    const s = p.s * (0.6 + p.slope * 1.6);
+    const s = Math.min(2.2, p.s * (0.6 + p.slope * 1.6)); // 陡崖上不放整顆大石
     dummy.scale.set(s, s * 0.75, s);
     dummy.updateMatrix(); rockIM.setMatrixAt(i, dummy.matrix);
   });
@@ -1129,7 +1130,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
     && fillRng() < 0.16 + slope * 0.75 + (f.talus ?? 0) * 0.5 + (f.height < 0.8 ? 0.35 : 0));
   makeIM(unitBox, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.97, flatShading: true }),
     stonePts.map((p) => {
-      const sc = p.s * (0.32 + p.slope * 0.75 + (p.f.height < 0.4 ? 0.35 : 0));
+      const sc = Math.min(1.1, p.s * (0.32 + p.slope * 0.75 + (p.f.height < 0.4 ? 0.35 : 0))); // 陡坡碎石不放大成方塊
       return {
         x: p.x, y: p.f.height + sc * 0.22, z: p.z, rot: p.rot,
         sx: sc * 1.25, sy: sc * 0.55, sz: sc,

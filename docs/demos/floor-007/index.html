@@ -618,6 +618,9 @@ import { createWorldHeight, WALK } from './world-height.js'; // 地面高度合�
 import { eastRoadInfo } from './east-plain.js';
 import { buildEastLand, bakeSeaDepth, collisionGrid } from './east-scenery.js'; // 東部平原畫面：地面、河、路、橋、植被
 import { buildLectio, LECTIO_CITY, LECTIO_COLLIDERS } from './lectio-plain.js'; // 萊克西奧圓形都城
+import { buildOutskirts, OUTSKIRT_COLLIDERS } from './lectio-outskirts.js'; // 北門商務區與南倉儲區
+import { buildMapLandmarks } from './map-landmarks.js'; // 巨岩、獸骨、鹽田、魚市、涼亭、水口、樓層邊緣
+import { SITE_COLLIDERS } from './map-sites.js';
 import { buildTribula, inTribulaWalkable, TRIBULA_COLLIDERS, TRIBULA_RUMOURS } from './tribula.js'; // Tribula 非安全區村落＋傳聞事件
 import { buildWaystation, inWaystationWalkable, WAYSTATION_CIRCLE_COLLIDERS, WAYSTATION_BOX_COLLIDERS, DISCOVERY_POINTS, createDiscoveryRecord } from './waystation.js'; // 山路驛站：舊遠景聚落轉生活功能區＋探索發現紀錄
 import { buildBudHares } from './bud-hare.js'; // 芽角兔（生物庫試接包，懶載入）
@@ -920,7 +923,9 @@ const secondCity = buildSecondCity(THREE, scene, { eco: ecoMode,
 bootMarks.mark('secondCity-end');
 const eastLand = buildEastLand(THREE, scene, worldHeight, { eco: ecoMode });
 const lectioCity = buildLectio(THREE, scene, { mat, buildPortal, surfaceAt: worldHeight.surfaceAt, eco: ecoMode });
-const eastBlocked = collisionGrid(LECTIO_COLLIDERS, eastLand.plants.trunks); // 城牆房屋＋樹幹，分格查詢
+const outskirts = buildOutskirts(THREE, scene, worldHeight, { mat });
+const landmarks = buildMapLandmarks(THREE, scene, worldHeight, { eco: ecoMode });
+const eastBlocked = collisionGrid([...LECTIO_COLLIDERS, ...OUTSKIRT_COLLIDERS, ...SITE_COLLIDERS.filter((c) => c.r === undefined)], [...eastLand.plants.trunks, ...SITE_COLLIDERS.filter((c) => c.r !== undefined)]); // 城牆房屋＋樹幹，分格查詢
 bootMarks.mark('eastLand-end');
 // 探索最小驗證：觀景石碑常駐（站位提示），情報金菱點亮前隱藏（地圖無圖標、場景無標記、不可互動）。
 // dev 傳送情報點同步新座標（dev-mode.js 與 main 保持一致，避免 add/add 衝突）
@@ -1421,7 +1426,7 @@ function pointBlocked(x, z, pad = 0) { if (hallInside && Math.abs(x - HALL.cx) <
   if (Math.abs(x) < 15.35 && z < -63.65 && z > -92.35 && !(Math.abs(x) < FRONT_STAIR.halfW && z > -66.15)) return true;
   if (colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + pad)) return true;
   if (boxColliders.some(b => { const dx = x - b.x, dz = z - b.z, co = Math.cos(-b.ry), si = Math.sin(-b.ry); return Math.abs(dx * co - dz * si) < b.hw + pad && Math.abs(dx * si + dz * co) < b.hd + pad; })) return true;
-  if (x > 96 && eastBlocked(x, z, pad)) return true;
+  if ((x > 96 || Math.hypot(x, z) > 100) && eastBlocked(x, z, pad)) return true;
   return (typeof VILLAGERS !== 'undefined' && VILLAGERS.people.some(n => Math.hypot(x - n.x, z - n.z) < .55 + pad)) || (typeof NPCS !== 'undefined' && NPCS.some(n => Math.hypot(x - n.x, z - n.z) < .75 + pad)) || Math.hypot(x - 6.8, z + 59.5) < .75 + pad; // 情報販子Elias Vane同其他 NPC 一樣有碰撞
 }
 let boundaryHintAt = -Infinity;
@@ -1429,7 +1434,7 @@ function hintMapBoundary() { // 地圖外圍邊界 (r113)：撞界提示，4 秒
   const now = performance.now();
   if (now - boundaryHintAt < 4000) return;
   boundaryHintAt = now;
-  setStatus('🧭 前面的區域，以後再來探索吧！（往東過石橋到萊克西奧；沿海岸走到港區山城；西北山路通特里布拉，非安全區）');
+  setStatus('🧭 前面的區域，以後再來探索吧！（東門走商隊大道到萊克西奧；沿海岸走到港區山城；西岸順風路與北側逆風路都通迷宮塔，非安全區）');
 }
 function exploreBlocked(x, z) {
   if (inTower) { // 護欄內活動，不出塔頂面
@@ -3294,7 +3299,7 @@ const perfMergeStats = (() => {
   if (perfFlags.get('merge') === '0') return { before: {}, after: {}, mergedMeshes: 0, mergedCells: 0, instancedMeshes: 0, instancedCells: 0, cells: [], beforeMeshes: 0, afterMeshes: 0, beforeTris: 0, afterTris: 0, disabled: true };
   const CELL = 90, MIN_GROUP = 2, MIN_INST = 4; // 合批擴大：格90m/門檻降，目標calls 100-150（文件預算風景<120戰鬥<150）
   const whitelist = new Set([mat.white, mat.cobalt, mat.roof, mat.stone, mat.windowGlow, mat.iron, mat.gold, mat.trunk, mat.facade, mat.beach, mat.arenaSand]);
-  const excludeRoots = new Set([chamber, platform, casinoProxy, chamberMarker, terrainFx.group, secondCity.group, eastLand.group, lectioCity.group, mainPortal, seaFx.sea, skyFx.sky, ...gates, ...banners, ...crystalLights, ...braziers.map(b => b.flame), ...NPCS.map(n => n.group), ...(harbourBoats.boats||[]).map(b=>b.group), ...(gulls.gulls||[]).map(g=>g.group), ...(weather.clouds||[]).map(c=>c.group), monsters.crab, monsters.hound, grounding.group, friendlyAnimals.group, audience?.group, palms?.group, VILLAGERS.group, ECOLOGY.group, DISTRICTS.group].filter(Boolean));
+  const excludeRoots = new Set([chamber, platform, casinoProxy, chamberMarker, terrainFx.group, secondCity.group, eastLand.group, lectioCity.group, outskirts.group, landmarks.group, mainPortal, seaFx.sea, skyFx.sky, ...gates, ...banners, ...crystalLights, ...braziers.map(b => b.flame), ...NPCS.map(n => n.group), ...(harbourBoats.boats||[]).map(b=>b.group), ...(gulls.gulls||[]).map(g=>g.group), ...(weather.clouds||[]).map(c=>c.group), monsters.crab, monsters.hound, grounding.group, friendlyAnimals.group, audience?.group, palms?.group, VILLAGERS.group, ECOLOGY.group, DISTRICTS.group].filter(Boolean));
   const trisOf = (o) => { const g = o.geometry; if (!g?.attributes?.position) return 0;
     const n = (g.index ? g.index.count : g.attributes.position.count) / 3;
     return n * (o.isInstancedMesh ? o.count : 1); };
@@ -3575,7 +3580,7 @@ function animate() {
   }
   chamberFx.update(t, chamberStory.act >= 4);
   updateInteractPrompt(t);
-  seaFx.update(t); eastLand.update(t); lectioCity.update(dt, windNow.strength);
+  seaFx.update(t); eastLand.update(t); lectioCity.update(dt, windNow.strength); landmarks.update(t);
   { const k = Math.min(1, Math.max(0, (camera.position.y - 14) / 46)); scene.fog.near = 150 + 70 * k; scene.fog.far = 420 + 330 * k; } // 站得越高空氣越清：低處有遠霧，瞭望塔上看得到全島
   harbourBoats.update(t, dt, windNow);
   friendlyAnimals.update(t, explore.on ? explore.pos : camera.position);

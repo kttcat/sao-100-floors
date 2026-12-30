@@ -1,11 +1,12 @@
 // world-height.js — 第七層地面高度的單一真相：地圖、畫面、走路、水深讀同一個函式。
 // 合成順序固定，後一層以前一層為底漸入：
-//   主島 → 東部平原（含海床）→ 港區山城 → 特里布拉 → 山路驛站 → 切河 → 修路
+//   主島 → 東部平原（含海床）→ 港區山城 → 地標整地 → 特里布拉 → 山路驛站 → 切河 → 修路
 // 走路不直接用函式值，而是讀「畫面那張網格的三角面」：陡坡上函式與網格會差好幾公尺，
 // 腳就會浮空或沉進山裡；讀同一張網格，兩者一定相同。橋面、階梯另列一層，依腳的高度選層。
 import { createTerrainField } from './terrain.js';
 import { hillHeightAt, hillRoadInfo, HILL_TOWN, HILL_PATCH, inHillWalkable, city2StairInfo, city2RampInfo, city2LaneDeck, city2PierDeck } from './second-city.js';
 import { plainHeightAt, carveRiver, gradeRoads, bridgeDeckAt, eastRoadInfo, riverInfo, RIVER_HALF, SEA_Y, PLAIN } from './east-plain.js';
+import { siteLand, inSiteWalkable, pierDeckAt, brookInfo, BROOK_HALF } from './map-sites.js';
 import { tribulaHeightAt, tribulaMaskAt, inTribulaWalkable, TRIBULA_PATCH } from './tribula.js';
 import { waystationHeightAt, waystationMaskAt, inWaystationWalkable, WAYSTATION_PATCH } from './waystation.js';
 
@@ -70,7 +71,8 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
       h = lerp(h, smax(h, plainHeightAt(x, z), 1.2), k);
     }
     const w = hillW(x, z);
-    return w > 0 ? lerp(h, hillHeightAt(x, z), w) : h;
+    const s = siteLand(x, z, w > 0 ? lerp(h, hillHeightAt(x, z), w) : h);
+    return x < -40 ? gradeRoads(x, z, s) : s; // 西側道路穿過村莊面片，村基要疊在修好的路上
   };
   const belowWaystation = (x, z, main) => {
     const h = belowTribula(x, z, main);
@@ -132,6 +134,7 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
     const out = [], bridge = bridgeDeckAt(x, z);
     if (bridge !== null) out.push(bridge);
     else { const r = eastRoadInfo(x, z); if (r.d <= r.width / 2) out.push(r.y); }
+    const pier = pierDeckAt(x, z); if (pier !== null) out.push(pier); // 魚市棧橋
     if (insetOf(HILL_WORLD, x, z) > 0) {
       const lx = x - HILL_TOWN.dx, lz = z - HILL_TOWN.dz, r = hillRoadInfo(x, z);
       if (r.d <= 2.6) out.push(r.y);
@@ -160,13 +163,13 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
   };
 /** 水深：海與河各有自己的水面。 */
   const waterDepthAt = (x, z) => {
-    const g = surfaceAt(x, z), r = riverInfo(x, z);
-    return Math.max(0, SEA_Y - g, r.d < RIVER_HALF + 1.5 ? r.y - g : 0);
+    const g = surfaceAt(x, z), r = riverInfo(x, z), b = brookInfo(x, z);
+    return Math.max(0, SEA_Y - g, r.d < RIVER_HALF + 1.5 ? r.y - g : 0, b.d < BROOK_HALF + .6 ? b.y - g : 0);
   };
-  /** 可走範圍：主城圓區、特里布拉、驛站、整片東部平原與山城；深水擋下。 */
+  /** 可走範圍：主城圓區、特里布拉、驛站、道路沿線、地標、整片東部平原與山城；深水擋下。 */
   const walkable = (x, z) => {
-    if (city2PierDeck(x - HILL_TOWN.dx, z - HILL_TOWN.dz) !== null) return true;
-    if (Math.hypot(x, z) <= MAIN_R || inTribulaWalkable(x, z) || inWaystationWalkable(x, z) || eastRoadInfo(x, z).d < 6 || inHillWalkable(x, z)) return bridgeDeckAt(x, z) !== null || Math.hypot(x, z) <= MAIN_R || waterDepthAt(x, z) < W.wadeM;
+    if (city2PierDeck(x - HILL_TOWN.dx, z - HILL_TOWN.dz) !== null || pierDeckAt(x, z) !== null) return true;
+    if (Math.hypot(x, z) <= MAIN_R || inTribulaWalkable(x, z) || inWaystationWalkable(x, z) || eastRoadInfo(x, z).d < 6 || inHillWalkable(x, z) || inSiteWalkable(x, z)) return bridgeDeckAt(x, z) !== null || Math.hypot(x, z) <= MAIN_R || waterDepthAt(x, z) < W.wadeM;
     return x > 100 && x < 438 && z > -226 && Math.hypot(x, z) < 436 && waterDepthAt(x, z) < W.wadeM;
   };
   return { heightAt, walkAt, surfaceAt, decksAt, canStep, walkable, waterDepthAt, terrainMeshAt, plainMeshAt, hillMeshAt, rimNormals, belowTribula, belowWaystation, sheets };

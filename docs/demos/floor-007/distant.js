@@ -12,12 +12,14 @@
 // 4. 邊界：道路往 POI 延伸但在霾中淡出、不畫硬終點；遠景只給方位感，
 //    與邊界提示「前面的區域，以後再來探索吧」同一敘事。
 // 5. POI 方位與 900m 地圖一致：哈林森林 NW、迷宮塔 W（既有）、
-//    特里布拉 NW（既有）、東側為可走的東部平原（驛站、萊克西奧、港區山城，見 east-plain.js）、沃爾普塔 SW（本層補，暫定）。
+//    特里布拉 NW（既有）、東側為可走的東部平原（驛站、萊克西奧、港區山城，見 east-plain.js）。沃爾普塔就是主城本身，西南不另立遠景鎮。
 // eco：只建地面裙邊（少了它會露出霧色底盤），其餘不建。
 import { shoreDistance, PLAIN } from './east-plain.js';
+import { site } from './map-sites.js';
 import { addGroundDetail } from './ground-detail.js';
 import { groundTint } from './ground-tint.js';
 
+const SPRING_A = Math.atan2(site('spring').z, site('spring').x) + Math.PI * 2; // 水口方位
 const PLAIN_EDGE = 22; // 平原面片往內多少公尺後，裙邊完全讓位
 export function buildDistant(THREE, scene, { eco = false, blockout = null, heightAt = () => -.55 } = {}) {
   // 可走平原與海面不放遠景物件；其餘物件的 y 都從真實地面算起
@@ -30,7 +32,6 @@ export function buildDistant(THREE, scene, { eco = false, blockout = null, heigh
     const hit = blockout?.pois?.find((q) => q.name === name);
     return hit ? [hit.x, hit.z] : [fx, fz];
   };
-  const VOLPUTA = poi('沃爾普塔', -255, 205);
   const group = new THREE.Group(); group.name = 'distant';
   const tiers = []; // { mat, haze } 供天空時間同步霾色
   const stats = { calls: 0, tris: 0 };
@@ -115,6 +116,7 @@ export function buildDistant(THREE, scene, { eco = false, blockout = null, heigh
       }
       let rc = rCrest + 26 * Math.sin(a * 2 + seedPhase) + 12 * Math.sin(a * 3 + seedPhase * 1.9);
       if (east) rc = Math.max(rc, (east + 74) * smooth01((ca - .3) / .35)); // 東面山牆退到平原之外
+      if (east) { const da = Math.abs(((a - SPRING_A + Math.PI * 3) % (Math.PI * 2)) - Math.PI); rc = Math.max(rc, 540 * smooth01((.62 - da) / .22)); } // 水口岩壁前後讓開
       const rx = ca * rc, rz = sa * rc;
       h *= smooth01((shoreDistance(rx, rz) + 10) / 70); // 山只長在陸上，向海漸降
       if (!east) h *= 1 - smooth01((Math.min(rx - PLAIN.x0 + 70, rz - PLAIN.z0 + 46)) / 60); // 近山脊不壓到東部平原
@@ -177,12 +179,12 @@ export function buildDistant(THREE, scene, { eco = false, blockout = null, heigh
 
   // 遠山脊 r≈405（剪影級）：東面退到平原之外當作本層外牆，向海漸降，不再切過平原與山城
   merged([[ridge({ rCrest: 408, hBase: 22, hAmp: 74, seedPhase: 1.7, east: 520,
-    footHex: 0x5b7a6c, crestHex: 0x8da3a6 }), null, M(0, 0, 0)]], 0.46);
+    footHex: 0x7d9180, crestHex: 0xc9ccc4 }), null, M(0, 0, 0)]], 0.46);
 
-  // 近山脊 r≈292（橄欖綠）：只留在北、西兩面，POI 方位留視線缺口
-  const gaps = [poi('迷宮塔', -150, -30), poi('哈林樹宮', -60, -150), VOLPUTA].map(([x, z]) => Math.atan2(z, x));
+  // 近山脊 r≈292（坡腳橄欖綠、脊線白石灰岩）：只留在北、西兩面，POI 方位留視線缺口
+  const gaps = [poi('迷宮塔', -150, -30), poi('哈林樹宮', -60, -150)].map(([x, z]) => Math.atan2(z, x));
   merged([[ridge({ rCrest: 295, hBase: 15, hAmp: 60, seedPhase: 4.2,
-    footHex: 0x2f5238, crestHex: 0x4f7a52, gapsAt: gaps, gapFloor: 0.25 }), null, M(0, 0, 0)]], 0.16);
+    footHex: 0x5d7a50, crestHex: 0xbdb9a4, gapsAt: gaps, gapFloor: 0.25 }), null, M(0, 0, 0)]], 0.16);
 
   // 貼地色塊：逐點讀地面高度、邊緣漸融回底色（原為整塊平板，斜坡上會懸空露出板邊）
   const patchTint = groundTint(THREE), patchFar = new THREE.Color(0x93a894);
@@ -215,15 +217,11 @@ export function buildDistant(THREE, scene, { eco = false, blockout = null, heigh
     if (openLand(x, z) && openLand(x + w * .5, z) && openLand(x, z + d * .5)) fields.push(patch(w, d, hex, x, z, ry));
   }
   // 道路續段：既有 backdrop 道路終點往外淡出（不畫硬終點，霾化承接）
-  for (const [px, pz] of [poi('迷宮塔', -150, -30), poi('特里布拉', -107, -98), poi('哈林樹宮', -60, -150),
-                          poi('沃爾普塔', -255, 205)]) {
+  for (const [px, pz] of [poi('迷宮塔', -150, -30), poi('特里布拉', -107, -98), poi('哈林樹宮', -60, -150)]) {
     const [x1, z1, x2, z2] = [px * 0.92, pz * 0.92, px * 1.42, pz * 1.42];
     const len = Math.hypot(x2 - x1, z2 - z1);
     fields.push(patch(7, len, 0xe8dcc0, (x1 + x2) / 2, (z1 + z2) / 2, Math.atan2(x2 - x1, z2 - z1), { lift: .4 }));
   }
-  // 城鎮基座接地：沃爾普塔下墊低緩裙盤
-  for (const [tx, tz] of [VOLPUTA])
-    fields.push(patch(124, 102, 0xd8cdb0, tx, tz, 0, { round: true, lift: .5 }));
 
   // ---- 哈林森林 NW：樹宮（-60,-150）後方林帶延伸 ----
   const trees = [], trees2 = [];
@@ -250,15 +248,6 @@ export function buildDistant(THREE, scene, { eco = false, blockout = null, heigh
   instanced(new THREE.ConeGeometry(3.4, 11, 6), 0x4d7a52, trees, 0.26);
   instanced(new THREE.ConeGeometry(2.5, 8, 6), 0x5d8a5e, trees2, 0.26);
 
-  // ---- 沃爾普塔 SW（暫定，同地圖灰盒）：白牆＋鈷藍圓頂，同既有村鎮語彙 ----
-  const houses = [], domes = [];
-  for (let i = 0; i < 46; i++) {
-    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 42;
-    const x = VOLPUTA[0] + Math.cos(a) * r, z = VOLPUTA[1] + Math.sin(a) * r * 0.8;
-    const s = 0.85 + rnd() * 0.9;
-    houses.push(M(x, gy(x, z) + 3 * s, z, rnd() * 3, s, s, s));
-    domes.push(M(x, gy(x, z) + 6 * s, z, 0, s, s, s));
-  }
   // ---- 邊界過渡：山腳碎石/灌木帶＋擋土石牆＋林緣陰影帶 ----
   // 城市地面不硬切山體：近山脊內坡腳（r≈232–262）碎石與灌木漸密，
   // 北側坡腳加擋土石牆弧段（POI 道路方位留口），哈林林緣鋪陰影帶
@@ -290,10 +279,6 @@ export function buildDistant(THREE, scene, { eco = false, blockout = null, heigh
   merged(fields, null).name = 'ground-patches'; merged(wall, 0.26);
   instanced(new THREE.ConeGeometry(2.6, 2.6, 6), 0x9a8f7d, scree, 0.28);
   instanced(new THREE.SphereGeometry(2.4, 7, 5), 0x5d8a5e, shrubs, 0.28);
-
-  instanced(new THREE.BoxGeometry(8, 6, 7), 0xf6f1e2, houses, 0.34);
-  instanced(new THREE.SphereGeometry(3.6, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
-    0x2456a6, domes, 0.34);
 
   return finish();
 

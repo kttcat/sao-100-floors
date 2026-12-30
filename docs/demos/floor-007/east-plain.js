@@ -2,6 +2,7 @@
 // 地貌邏輯由北往南：山前沖積平原以約 3% 緩降入海；河從北面水口出山，沿平原最低處南流，
 // 水位只降不升，在南岸入海；城建在高於河岸的台地上，路在窄處過橋。純函式、無 Three 依賴。
 import { curveRoad } from './road-curve.js';
+import { SITE_ROADS, brookInfo } from './map-sites.js'; // 商隊大道、北路、逆風之路、西段與巨岩小徑
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smoothstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -80,10 +81,12 @@ export const LECTIO_ROAD_CONTROL = [[74, -54, 0], [94, -82, 2.4], [112, -66, 4.2
 export const SOUTH_ROAD_CONTROL = [[255, -102, 9], [249, -78, 7.9], [228, -54, 6.4], [212, -20, 5], [206, 18, 3.9], [200, 48, 3.1], [205, 75, 2.8]];
 // 濱海路：主城東南岬角 → 過河口橋 → 濱海路口（再往上接山城）
 export const COAST_ROAD_CONTROL = [[77, 55, -0.1], [90, 73, 1.2], [104, 83, 2.2], [126, 80, 2.3], [146, 73, 2.3], [170, 70, 2.5], [188, 69, 2.6], [205, 75, 2.8]];
+// 全層道路同一張表：先東部三條，再接地標道路（西側兩條也在內，名稱沿用）
 export const EAST_ROADS = [
   { id: 'lectio', name_zh: '平原路', width: 5.2, blend: 11, pts: curveRoad(LECTIO_ROAD_CONTROL) },
   { id: 'south', name_zh: '縱貫路', width: 5.2, blend: 12, pts: curveRoad(SOUTH_ROAD_CONTROL) },
   { id: 'coast', name_zh: '濱海路', width: 5.2, blend: 17, pts: curveRoad(COAST_ROAD_CONTROL, { radius: 14 }) },
+  ...SITE_ROADS.map((r) => ({ ...r, pts: curveRoad(r.control, { radius: 14, bow: 1.8 }) })),
 ];
 EAST_ROADS.forEach((r) => { r.near = lineIndex(r.pts); });
 export const ROAD_FLAT = 3.4;
@@ -124,5 +127,7 @@ export function carveRiver(x, z, h) {
 export function gradeRoads(x, z, h) {
   const r = eastRoadInfo(x, z);
   if (r.w <= 0) return h;
-  return lerp(h, r.y, r.w * smoothstep(BRIDGE_CLEAR - 3.5, BRIDGE_CLEAR, riverInfo(x, z).d));
+  const b = x < -88 ? brookInfo(x, z).d : 1e9; // 西溪：路堤只在涵洞上方壓過溪溝，其餘讓溪床通過
+  const w = b < 7 ? r.w * Math.max(1 - smoothstep(2.5, 4.4, r.d), smoothstep(3.2, 7, b)) : r.w;
+  return lerp(h, r.y, w * smoothstep(BRIDGE_CLEAR - 3.5, BRIDGE_CLEAR, riverInfo(x, z).d));
 }

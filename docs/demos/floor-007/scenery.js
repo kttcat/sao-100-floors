@@ -2,6 +2,7 @@
 // 效能密度包：批次化 InstancedMesh、世界空間風化 shader、生活痕跡、GPU 海面、觀眾降頻。
 // 風化＋接地（B 包）：onBeforeCompile 注入世界座標噪聲（鹽蝕／污漬／鏽痕）、牆腳接地壓暗與微顆粒，
 // 不加貼圖檔、去塑膠感與飄浮感。materials 每項 [材質, 強度, 色調, 接地高度 groundY=0]。
+import { FLOOR_RIM } from './map-sites.js';
 import { buildCrystalRing, buildCrystalRingLegacy, parseCoreFlags } from './emissive-core.js';
 
 export function applyWeathering(materials) {
@@ -329,6 +330,7 @@ export function buildSea(THREE, mat, mesh, scene, { depthMap }) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uSeaTime;\nvarying vec3 vSeaWorld;\n${DEPTH_FN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        if (distance(vSeaWorld.xz, vec2(${FLOOR_RIM.x.toFixed(1)}, ${FLOOR_RIM.z.toFixed(1)})) > ${FLOOR_RIM.r.toFixed(1)}) discard; // 海止於樓層邊緣
         float depthM = max(seaDepth(vSeaWorld.xz), 0.0);
         float shoreD = depthM / 0.085;                 // 換回離岸距離（海床平均坡 8.5%）
         // Beer-Lambert 吸收：exp(-k·d)，淺灘透沙、綠松石漸深到鈷藍，不用硬色帶
