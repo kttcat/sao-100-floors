@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>F007 情報棋局原型</title>
+<title>F007 染紋競技原型</title>
 <style>
 body{margin:0;font-family:system-ui,sans-serif;background:#14161a;color:#e8e6df;display:flex;justify-content:center}
 main{width:min(430px,100vw);padding:12px;box-sizing:border-box}
@@ -10,7 +10,7 @@ h1{font-size:18px;margin:4px 0} .sub{font-size:13px;color:#a9a698;margin-bottom:
 #hud span{background:#22252c;border:1px solid #3a3e47;border-radius:8px;padding:4px 10px}
 #board{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
 .cell{aspect-ratio:1;background:#22252c;border:1px solid #3a3e47;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;cursor:pointer;position:relative}
-.cell.goal{background:#2c3a2e}.cell.sel{outline:2px solid #d8b45a}.cell.move{outline:2px dashed #7fb069}
+.cell.goal{background:#2c3a2e}.cell.spot{background:#4a3a1a;box-shadow:inset 0 0 0 2px #d8b45a}.cell.sel{outline:2px solid #d8b45a}.cell.move{outline:2px dashed #7fb069}
 .cell .tag{font-size:10px;color:#a9a698}.cell .intent{position:absolute;top:2px;right:4px;font-size:11px;color:#e07a5f}
 button{background:#2c3038;color:#e8e6df;border:1px solid #4a4f5a;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
 button:disabled{opacity:.45}
@@ -43,8 +43,8 @@ button:disabled{opacity:.45}
   button{padding:10px 16px}
 }
 </style></head><body><main>
-<h1>情報棋局（原型）</h1>
-<div class="sub">表面賭城，實際棋局。護送委託人🧳到對岸（綠列）。老手按習慣行動、可預測；買情報耗行動點。點選棋子→點相鄰格移動；怪物子相鄰老手可牽制。</div>
+<h1>染紋競技（原型）</h1>
+<div class="sub">接任務→夜間潛入廄舍查染紋→染紋構築三選一→三輪淘汰賽。護送委託人🧳到對岸（綠列）；老手習慣可預測，情報首購免費。點棋子→點相鄰格移動；怪物子相鄰老手可牽制。</div>
 <div id="run"></div><div id="tutorial" class="card"></div><div id="hud"></div><div id="augment"></div>
 <div id="board"></div>
 <div class="row" id="actions">
@@ -61,45 +61,53 @@ const C=window.ChessIntel;
 let seed=Number(new URLSearchParams(location.search).get('seed'))||20261231;
 let s=C.newGame(seed), sel=null, tut=0;
 // 接任務→路徑棋盤(步數骰/區域節點)→怪物競技→祝福/事件→Boss節點→難度層
-let run={phase:'quest',layer:1,node:-1,quest:null,blessings:[],pendingBlessing:null,boss:false,msg:'在委託大廳接任務，再進怪物競技場。'};
+let run={phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,spot:[],spotBroken:false,msg:'在委託大廳接任務，夜裡潛入廄舍查染紋。'};
 const QUESTS=[
- {id:'escort',name:'📋 護送委託',text:'護送委託人穿越競技場到對岸。標準行動點。',ap:0},
- {id:'pin',name:'📋 牽制委託',text:'以怪物子牽制老手開路。牽制持續 +1 回合。',ap:0},
- {id:'intel',name:'📋 情報委託',text:'讀穿老手習慣再落子。情報全免費，行動點 -2。',ap:-2}];
-const NODES=['battle','event','blessing','battle','event','battle','blessing','boss'];
-const NODE_ICON={battle:'🐺',event:'🏮',blessing:'✨',boss:'👑'};
-const NODE_NAME={battle:'怪物競技',event:'事件',blessing:'祝福三選一',boss:'Boss 節點'};
-function applyBlessing(id){run.blessings.push(id);
-  if(id==='ap4')s.ap+=4; else if(id==='pin1')s.pinBonus+=1; else if(id==='shield')s.shield=true;
-  else if(id==='intel')s.intelFree=true; else if(id==='revive')s.ap+=2;}
-function startBattle(boss){
-  s=C.newGame(seed+run.layer*10007+Math.max(0,run.node)*131);
-  const q=QUESTS.find(x=>x.id===run.quest); s.ap+=(q?q.ap:0)+(boss?-2:0);
-  if(run.quest==='pin')s.pinBonus+=1; if(run.quest==='intel')s.intelFree=true;
-  const bl=run.blessings.slice();run.blessings=[];
-  bl.forEach(id=>applyBlessing(id));run.blessings=bl;
-  run.phase='battle';run.boss=!!boss;sel=null;
-  run.msg=(boss?'👑 Boss 節點：老手壓陣，行動點 -2。':'🐺 怪物競技開始：護送委託人到綠列。');}
-function rollPath(){
-  const steps=1+((seed+run.layer*17+(run.node+1)*7)%3);
-  run.node=Math.min(NODES.length-1,run.node+steps);
-  const type=NODES[run.node];
-  run.msg='🎲 步數 '+steps+' → 節點 '+(run.node+1)+'/'+NODES.length+' '+NODE_NAME[type];
-  if(type==='battle')startBattle(false);
-  else if(type==='boss')startBattle(true);
-  else if(type==='blessing'){run.phase='blessing';
-    run.pendingBlessing=C.augmentChoices({seed:seed+run.node*31+run.layer,turn:run.node});}
-  else run.phase='event';
-  render();}
+ {id:'escort',name:'📋 護送委託',text:'護送委託人穿越競技場。標準行動點。',ap:0},
+ {id:'pin',name:'📋 牽制委託',text:'怪物子牽制老手開路。牽制 +1 回合。',ap:0},
+ {id:'intel',name:'📋 情報委託',text:'讀穿習慣再落子。情報全免費，行動點 -2。',ap:-2}];
+const CLUES=[
+ {id:'wipe',name:'🧽 擦顏料',text:'擦拭毛皮驗證真身：揭露老手1習慣'},
+ {id:'feed',name:'🥣 查飼料',text:'查異常飼料：揭露老手2習慣，牽制+1'},
+ {id:'scent',name:'👂 聽聲辨氣',text:'辨氣味高頻聲：揭露老手3習慣，情報全免費'}];
+// 染紋池12（爪/鱗/瞳，只借構築機制）：effect 對應 core 強化
+const DYES=[
+ {id:'d1',slot:'爪',name:'爪·潮汐步',fx:'ap4',text:'行動點+4'},{id:'d2',slot:'爪',name:'爪·鐵索紋',fx:'pin1',text:'牽制+1回合'},
+ {id:'d3',slot:'鱗',name:'鱗·提燈庇護',fx:'shield',text:'被逮抵擋一次'},{id:'d4',slot:'瞳',name:'瞳·情報網',fx:'intel',text:'情報全免費'},
+ {id:'d5',slot:'鱗',name:'鱗·喚回紋',fx:'revive',text:'復活怪物子'},{id:'d6',slot:'爪',name:'爪·疾行紋',fx:'ap4',text:'行動點+4'},
+ {id:'d7',slot:'鱗',name:'鱗·鎖鏈紋',fx:'pin1',text:'牽制+1回合'},{id:'d8',slot:'瞳',name:'瞳·夜視紋',fx:'intel',text:'情報全免費'},
+ {id:'d9',slot:'爪',name:'爪·破燈紋',fx:'ap4',text:'行動點+4（破聚光燈）'},{id:'d10',slot:'鱗',name:'鱗·潮甲紋',fx:'shield',text:'被逮抵擋一次'},
+ {id:'d11',slot:'瞳',name:'瞳·讀心紋',fx:'intel',text:'情報全免費'},{id:'d12',slot:'鱗',name:'鱗·不屈紋',fx:'revive',text:'復活怪物子'}];
+function dyeChoices(){const r=[];let x=(seed+run.round*7919)>>>0;const pool=DYES.slice();
+  for(let i=0;i<3;i++){x=(Math.imul(x,1103515245)+12345)>>>0;r.push(pool.splice(x%pool.length,1)[0].id);}return r;}
+function applyFx(fx){if(fx==='ap4')s.ap+=4;else if(fx==='pin1')s.pinBonus+=1;else if(fx==='shield')s.shield=true;
+  else if(fx==='intel')s.intelFree=true;else if(fx==='revive')s.ap+=2;}
+function startBattle(){
+  s=C.newGame(seed+run.round*10007);
+  const q=QUESTS.find(x=>x.id===run.quest);s.ap+=(q?q.ap:0)+[2,0,-2][run.round]; // R1教學局較易
+  if(run.quest==='pin')s.pinBonus+=1;if(run.quest==='intel')s.intelFree=true;
+  run.dyes.forEach(id=>applyFx(DYES.find(d=>d.id===id).fx));
+  if(run.clues.includes('wipe')){s.enemies[0].revealed=true;}
+  if(run.clues.includes('feed')){s.enemies[1].revealed=true;s.pinBonus+=1;}
+  if(run.clues.includes('scent')){s.enemies[2].revealed=true;s.intelFree=true;}
+  const freeClues=[3,2,1][run.round];
+  for(let i=0;i<freeClues;i++)s.enemies[i].revealed=true;
+  run.spot=run.round===2?[[1,3],[3,3],[4,4]]:[];run.spotBroken=false;
+  run.phase='battle';sel=null;
+  run.msg=['🐺 第1輪：習慣全公開，先學讀人。','🐺 第2輪：對手藏拙，留一個破綻。','👑 第3輪決賽：換高個體＋聚光燈（黃格），可破燈。'][run.round];}
 function runAction(a){
-  if(a.startsWith('quest:')){run.quest=a.slice(6);run.phase='path';run.msg='已接任務。擲步數在路徑棋盤前進，落點決定競技/事件/祝福。';}
-  else if(a==='roll')return rollPath();
-  else if(a.startsWith('bless:')){const id=a.slice(6);run.blessings.push(id);run.pendingBlessing=null;run.phase='path';run.msg='✨ 祝福已收下，下一場競技生效。繼續擲步數。';}
-  else if(a==='event:rest'){run.blessings.push('ap4');run.phase='path';run.msg='🏮 提燈小屋休息：下一場行動點 +4。';}
-  else if(a==='event:intel'){run.blessings.push('intel');run.phase='path';run.msg='🏮 情報商：下一場情報全免費。';}
-  else if(a==='event:shortcut'){run.node=Math.min(NODES.length-2,run.node+1);run.phase='path';run.msg='⚡ 捷徑：路徑前進一格。';}
-  else if(a==='nextlayer'){run.layer++;run.node=-1;run.phase='path';run.msg='難度層 '+run.layer+'：路徑重排，老手更難讀。擲步數出發。';}
-  else if(a==='restart'){run={phase:'quest',layer:1,node:-1,quest:null,blessings:[],pendingBlessing:null,boss:false,msg:'在委託大廳接任務，再進怪物競技場。'};s=C.newGame(seed);sel=null;}
+  if(a.startsWith('quest:')){run.quest=a.slice(6);run.phase='infiltrate';run.msg='🌙 夜之民線：潛入地下廄舍，2次行動查染紋線索，不查也能打。';}
+  else if(a.startsWith('clue:')){const id=a.slice(5);
+    if(run.clueLeft>0&&!run.clues.includes(id)){run.clues.push(id);run.clueLeft--;run.msg='線索入手（剩'+run.clueLeft+'次行動）。';}}
+  else if(a==='tobuild'){run.phase='build';run.pendingDye=dyeChoices();run.msg='🎨 染紋構築：三選一裝上怪物子。';}
+  else if(a.startsWith('dye:')){const id=a.slice(4);const d=DYES.find(x=>x.id===id);
+    const same=run.dyes.filter(x=>DYES.find(y=>y.id===x).fx===d.fx).length;
+    run.dyes.push(id);run.pendingDye=null;
+    run.msg=same>=1?'✨ 同類染紋合成傳說：'+d.name+'（額外行動點+2）':'已裝染紋 '+d.name;
+    if(same>=1)run.dyes.push('d1');
+    startBattle();}
+  else if(a==='breakspot'){if(s.ap>=4&&!run.spotBroken){s.ap-=4;run.spotBroken=true;run.spot=[];run.msg='💥 破聚光燈！異常照明熄滅。';}}
+  else if(a==='restart'){run={phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,spot:[],spotBroken:false,msg:'在委託大廳接任務，夜裡潛入廄舍查染紋。'};s=C.newGame(seed);sel=null;}
   render();}
 
 const TUT=['教學 1/4：點委託人🧳，再點相鄰格往綠列移動。','教學 2/4：買情報看老手習慣，首購免費。','教學 3/4：怪物子🐺相鄰老手時點老手牽制。','教學 4/4：第 3/6 回合三選一強化，構築你的打法。'];
@@ -112,15 +120,14 @@ function pieceAt(x,y){
   return null;
 }
 function render(){
-  const pathHtml='<div class="path">'+NODES.map((n,i)=>`<span class="node${i===run.node?' cur':i<run.node?' done':''}" title="${NODE_NAME[n]}">${NODE_ICON[n]}</span>`).join('')+'</div>';
-  let runHtml=`<div class="card"><b>委託大廳 → 怪物競技</b>　難度層 ${run.layer}　${run.msg}`;
+  const bracket='<div class="path">'+[0,1,2].map(i=>`<span class="node${i===run.round&&run.phase==='battle'?' cur':i<run.round?' done':''}">${['🐺','🐺','👑'][i]}</span>`).join('')+`<span>碎片 ${run.fragments}　染紋 ${run.dyes.length}　線索 ${run.clues.length}/3</span></div>`;
+  let runHtml=`<div class="card"><b>接任務 → 潛入查染紋 → 構築 → 三輪淘汰賽</b><br>${run.msg}`;
   if(run.phase==='quest')runHtml+='<div class="quests">'+QUESTS.map(q=>`<button data-run="quest:${q.id}">${q.name}<br><small>${q.text}</small></button>`).join('')+'</div>';
-  else if(run.phase==='path')runHtml+=pathHtml+'<button data-run="roll">🎲 擲步數前進</button>';
-  else if(run.phase==='blessing')runHtml+=pathHtml+'<div class="row">'+run.pendingBlessing.map(id=>{const a=C.AUGMENTS.find(x=>x.id===id);return `<button data-run="bless:${id}">✨ ${a.name}：${a.text}</button>`;}).join('')+'</div>';
-  else if(run.phase==='event')runHtml+=pathHtml+'<div class="row"><button data-run="event:rest">🏮 提燈小屋休息</button><button data-run="event:intel">🏮 情報商</button><button data-run="event:shortcut">⚡ 風險捷徑</button></div>';
-  else if(run.phase==='battle')runHtml+=pathHtml+`<div>${run.boss?'👑 Boss 競技中':'🐺 競技中'}　祝福 ${run.blessings.length} 個</div>`;
-  else if(run.phase==='clear')runHtml+=pathHtml+'<div class="row"><button data-run="nextlayer">進入難度層 '+(run.layer+1)+'</button><button data-run="restart">結算回委託大廳</button></div>';
-  else if(run.phase==='end')runHtml+='<div class="row"><button data-run="restart">回委託大廳重接任務</button></div>';
+  else if(run.phase==='infiltrate')runHtml+=bracket+'<div class="quests">'+CLUES.map(c=>`<button data-run="clue:${c.id}" ${run.clues.includes(c.id)||run.clueLeft<=0?'disabled':''}>${c.name}<br><small>${c.text}</small></button>`).join('')+'</div><button data-run="tobuild">進構築 →</button>';
+  else if(run.phase==='build')runHtml+=bracket+'<div class="row">'+run.pendingDye.map(id=>{const d=DYES.find(x=>x.id===id);return `<button data-run="dye:${id}">🎨 ${d.name}：${d.text}</button>`;}).join('')+'</div>';
+  else if(run.phase==='battle')runHtml+=bracket+`<div>第 ${run.round+1}/3 輪競技中</div>`+(run.round===2&&!run.spotBroken?'<button data-run="breakspot">💥 破聚光燈（4行動點）</button>':'');
+  else if(run.phase==='clear')runHtml+=bracket+'<div>🏆 奪冠！真身揭穿，圖鑑解鎖。</div><div class="row"><button data-run="restart">結算回委託大廳</button></div>';
+  else if(run.phase==='end')runHtml+=bracket+'<div class="row"><button data-run="restart">回委託大廳重接任務</button></div>';
   runHtml+='</div>';
   $('run').innerHTML=runHtml;
   document.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>runAction(b.dataset.run));
@@ -134,7 +141,7 @@ function render(){
   let html='';
   for(let y=0;y<C.H;y++)for(let x=0;x<C.W;x++){
     const p=pieceAt(x,y);
-    let cls='cell'+(y===0?' goal':'');
+    let cls='cell'+(y===0?' goal':'')+(run.spot.some(p=>p[0]===x&&p[1]===y)?' spot':'');
     if(sel&&p&&p.id===sel)cls+=' sel';
     if(sel){const me=sel==='client'?s.client:s.guards[Number(sel[1])];
       if(me&&Math.abs(x-me.x)+Math.abs(y-me.y)===1&&!p)cls+=' move';}
@@ -152,8 +159,10 @@ function render(){
   $('wait').disabled=s.status!=='playing';
 }
 function act(a){if(run.phase!=='battle')return;const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;
-  if(s.status==='won'){run.phase=run.boss?'clear':'path';run.msg=run.boss?'🏆 Boss 破局！本層結算，可進下一難度層。':'🏆 競技勝利，回到路徑棋盤擲步數。';}
-  else if(s.status==='lost'){run.phase='end';run.msg='✖ 競技落敗，本局結算。回委託大廳重接。';}}render();}
+  if(s.status==='won'){run.fragments+=[2,3,0][run.round];
+    if(run.round>=2){run.phase='clear';run.msg='🏆 決賽勝利，真身揭穿！';}
+    else{run.round++;run.phase='build';run.pendingDye=dyeChoices();run.msg='🏆 第'+run.round+'輪勝利，碎片+'+[2,3,0][run.round-1]+'。染紋三選一進下一輪。';}}
+  else if(s.status==='lost'){run.phase='end';run.fragments=0;run.msg='✖ 競技落敗，碎片清零。回委託大廳重接。';}}render();}
 function tap(x,y){
   if(run.phase!=='battle'||s.status!=='playing')return;
   const p=pieceAt(x,y);
