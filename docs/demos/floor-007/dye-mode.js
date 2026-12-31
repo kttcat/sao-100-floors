@@ -129,7 +129,7 @@ function token(kind,i){const g=new THREE.Group();let body;
   body.castShadow=true;g.add(body);const tx={client:'主角·潛行',guard:'支配種'+(i+1),enemy:'守衛'+(i+1),dealer:'情報商'}[kind];
   const lb=label(tx,kind==='enemy'?'#ffb1a6':kind==='guard'?'#a9d0ff':'#ffe29a');lb.position.y=kind==='dealer'?1.55:2.05;g.add(lb);g.userData={kind,i,lb,base:tx};g.scale.setScalar(kind==='dealer'?1.35:1);S.add(g);
   // 共用模型（docs/shared/models）：支配種=狼、守衛=城門守衛、主角=玩家角色；載入前以簡化棋子佔位，失敗保留佔位
-  const GLB={guard:['../../shared/models/monsters/monster_reedshade_wolf_low.glb',1.15],
+  const GLB={guard:['../../shared/models/monsters/monster_reedshade_wolf_low.glb',1.55],
     enemy:['../../shared/models/npcs/npc_town_gate_guard.glb',1.75],
     client:['../../shared/models/players/hero_kirito_low.glb',1.72]}[kind];
   if(GLB)getSmartGltfLoader().load(GLB[0],gltf=>{const m=gltf.scene;m.updateMatrixWorld(true);
