@@ -15,7 +15,7 @@ const C=window.ChessIntel;window.__dbg=()=>({run,s});
 let seed=Number(new URLSearchParams(location.search).get('seed'))||20261231;
 let s=C.newGame(seed), sel=null, tut=0;
 // 接任務→路徑棋盤(區域節點)→怪物競技→祝福/事件→Boss節點→難度層
-let run={phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,spot:[],spotBroken:false,vote:null,msg:'怪物廄舍入口：接任務，夜裡主角潛行查染紋，支配種輔助。無下注。'};
+let run={phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,spot:[],spotBroken:false,vote:null,msg:'怪物廄舍入口：兩大家族內鬥，競技被動手腳。接任務夜裡潛行查染紋、解陷阱，揭發陰謀。無下注。'};
 const QUESTS=[
  {id:'escort',name:'📋 護送委託',text:'主角潛行穿越競技場，支配種護衛。標準行動點。',ap:0},
  {id:'pin',name:'📋 牽制委託',text:'支配種對撞牽制守衛開路。牽制 +1 回合。',ap:0},
@@ -48,10 +48,10 @@ function startBattle(){
   for(let i=0;i<freeClues;i++)s.enemies[i].revealed=true;
   run.spot=run.round===2?[[1,3],[3,3],[4,4]]:[];run.spotBroken=false;
   run.phase='battle';sel=null;
-  run.msg=['⚔️ 第1輪：守衛習慣全公開，主角潛行、支配種對撞。','⚔️ 第2輪：守衛藏拙，留一個破綻。','👑 第3輪決賽：高個體守衛＋聚光燈（黃格），支配種破燈。'][run.round];}
+  run.msg=['⚔️ 第1輪：家族外圍守衛習慣全公開，主角潛行、支配種對撞。','⚔️ 第2輪：內鬥升級，守衛藏拙留破綻，陷阱開始啟動。','👑 第3輪決賽：高個體守衛＋聚光燈陷阱（黃格），支配種破燈解陷阱。'][run.round];}
 function runAction(a){
   if(a==='backstable'){location.search='?from=stable';return;}
-  if(a.startsWith('quest:')){run.quest=a.slice(6);run.phase='infiltrate';run.msg='🌙 夜之民線：潛入地下廄舍，2次行動查染紋線索，不查也能打。';}
+  if(a.startsWith('quest:')){run.quest=a.slice(6);run.phase='infiltrate';run.msg='🌙 調查兩大家族：潛入地下廄舍，2次行動查染紋／飼料／氣味線索，摸清誰在陷阱與怪物上做手腳。';}
   else if(a.startsWith('clue:')){const id=a.slice(5);
     if(run.clueLeft>0&&!run.clues.includes(id)){run.clues.push(id);run.clueLeft--;run.msg='線索入手（剩'+run.clueLeft+'次行動）。';}}
   else if(a==='tobuild'){run.phase='build';run.pendingDye=dyeChoices();run.msg='🎨 染紋構築：三選一裝上支配種。';}
@@ -61,11 +61,11 @@ function runAction(a){
     run.msg=same>=1?'✨ 同類染紋合成傳說：'+d.name+'（額外行動點+2）':'已裝染紋 '+d.name;fx('🎨 染紋觸發 '+d.name);
     if(same>=1)run.dyes.push('d1');
     startBattle();}
-  else if(a==='breakspot'){if(s.ap>=4&&!run.spotBroken){s.ap-=4;run.spotBroken=true;run.spot=[];run.msg='💥 破聚光燈！異常照明熄滅。';fx('💥 破燈！');}}
+  else if(a==='breakspot'){if(s.ap>=4&&!run.spotBroken){s.ap-=4;run.spotBroken=true;run.spot=[];run.msg='💥 解陷阱：破聚光燈！異常照明熄滅，家族手腳失效。';fx('💥 破燈解陷阱！');}}
   else if(a.startsWith('vote:')){const v=+a.slice(5);run.vote=v;const idn=C.newGame(seed).identity;
-    if(v===idn){run.phase='clear';run.col+=100;run.msg='🗳️ 白天指認正確！守衛'+(v+1)+'是隱藏作弊者，真身揭穿，圖鑑解鎖，Col+100。';fx('🗳️ 指認正確！');}
-    else{run.phase='clear';run.fragments=Math.max(0,run.fragments-2);run.msg='🗳️ 指認錯誤：真兇是守衛'+(idn+1)+'，競技積分-2。線索不足下局夜間多查。';fx('🗳️ 指認錯誤');}}
-  else if(a==='restart'){const keepCol=run.col||0;run={col:keepCol,phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,spot:[],spotBroken:false,vote:null,msg:'怪物廄舍入口：接任務，夜裡主角潛行查染紋，支配種輔助。無下注。'};s=C.newGame(seed);sel=null;}
+    if(v===idn){run.phase='clear';run.col+=100;run.msg='🗳️ 白天揭發正確！守衛'+(v+1)+'是家族安插的作弊者，陰謀曝光、內鬥停火，圖鑑解鎖，Col+100。';fx('🗳️ 揭發陰謀！');}
+    else{run.phase='clear';run.fragments=Math.max(0,run.fragments-2);run.msg='🗳️ 指認錯誤：真兇是守衛'+(idn+1)+'，陰謀未揭、競技積分-2。下局夜間多查兩大家族。';fx('🗳️ 指認錯誤');}}
+  else if(a==='restart'){const keepCol=run.col||0;run={col:keepCol,phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,spot:[],spotBroken:false,vote:null,msg:'怪物廄舍入口：兩大家族內鬥，競技被動手腳。接任務夜裡潛行查染紋、解陷阱，揭發陰謀。無下注。'};s=C.newGame(seed);sel=null;}
   render();}
 
 const TUT=['教學 1/4：主角潛行移動往綠列，避開守衛紅色視野。','教學 2/4：買情報看守衛習慣，首購免費。','教學 3/4：支配種跨2格、相鄰守衛點守衛對撞-2HP擊退。','教學 4/4：三選一染紋強化，決賽後白天投票指認。'];
@@ -252,7 +252,7 @@ function render(){
   else if(run.phase==='build')h+='<div class="row">'+run.pendingDye.map(id=>{const d=DYES.find(x=>x.id===id);return `<button data-run="dye:${id}">🎨 ${d.name}<br><small>${d.slot}槽：${d.text}</small></button>`;}).join('')+'</div>';
   else if(run.phase==='battle'&&run.round===2&&!run.spotBroken)h+=`<div class="row"><button class="hot" data-run="breakspot" ${s.ap<4?'disabled':''}>💥 破聚光燈（4 行動點）</button></div>`;
   else if(run.phase==='vote')h+='<div class="row">'+[0,1,2].map(i=>`<button class="hot" data-run="vote:${i}">🗳️ 指認守衛${i+1}<br><small>習慣：${s.enemies[i].revealed?C.HABITS[s.enemies[i].habit].name:'未揭露'}</small></button>`).join('')+'</div>';
-  else if(run.phase==='clear')h+='<div>🏆 奪冠！真身揭穿，圖鑑解鎖。</div><div class="row"><button data-run="restart">結算回怪物廄舍</button></div>';
+  else if(run.phase==='clear')h+='<div>🏆 奪冠兼揭發陰謀！兩大家族內鬥真相曝光，圖鑑解鎖。</div><div class="row"><button data-run="restart">結算回怪物廄舍</button></div>';
   else if(run.phase==='end')h+='<div class="row"><button data-run="restart">回怪物廄舍重接任務</button></div>';
   h+='<div class="row"><button data-run="backstable">⬅️ 回 F007 主場景（怪物廄舍）</button></div>';
   $('run').innerHTML=h;document.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>runAction(b.dataset.run));
@@ -271,7 +271,7 @@ function render(){
 }
 function act(a){if(run.phase!=='battle')return;const before=snapPos(s);const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;playMoves(before,snapPos(s));if(a.type==='pin')fx('💥 支配種對撞 -2HP 連鎖x'+(s.chain||1));if(a.type==='stealth')fx('🌑 主角潛行隱蔽');
   if(s.status==='won'){run.fragments+=[2,3,0][run.round];
-    if(run.round>=2){run.phase='vote';run.msg='☀️ 白天指認投票：夜間線索 '+run.clues.length+'/3，誰是隱藏作弊者？'+(run.clues.length>=2?'線索足夠：真兇是守衛'+(C.newGame(seed).identity+1)+'。':run.clues.length===1?'線索排除守衛'+(((C.newGame(seed).identity+1)%3)+1)+'。':'無線索，憑習慣推理。');fx('☀️ 白天投票');}
+    if(run.round>=2){run.phase='vote';run.msg='☀️ 白天公開揭發：夜間線索 '+run.clues.length+'/3，誰是家族安插的作弊者？'+(run.clues.length>=2?'線索足夠：真兇是守衛'+(C.newGame(seed).identity+1)+'。':run.clues.length===1?'線索排除守衛'+(((C.newGame(seed).identity+1)%3)+1)+'。':'無線索，憑習慣推理。');fx('☀️ 白天投票');}
     else{run.round++;run.phase='build';run.pendingDye=dyeChoices();run.msg='🏆 第'+run.round+'輪勝利，競技積分+'+[2,3,0][run.round-1]+'。染紋三選一進下一輪。';}}
   else if(s.status==='lost'){run.phase='end';run.fragments=0;run.msg='✖ 競技落敗，競技積分清零。回怪物廄舍重接。';}}render();}
 
