@@ -4,9 +4,10 @@
 // 走路不直接用函式值，而是讀「畫面那張網格的三角面」：陡坡上函式與網格會差好幾公尺，
 // 腳就會浮空或沉進山裡；讀同一張網格，兩者一定相同。橋面、階梯另列一層，依腳的高度選層。
 import { createTerrainField } from './terrain.js';
-import { hillHeightAt, hillRoadInfo, HILL_TOWN, HILL_PATCH, inHillWalkable, city2StairInfo, city2RampInfo, city2LaneDeck, city2PierDeck } from './second-city.js';
+import { hillHeightAt, hillRoadInfo, HILL_TOWN, HILL_PATCH, inHillWalkable, city2StairInfo, city2RampInfo, city2LaneDeck, city2PierDeck, hillKeepDecks, hillKeepBlocks } from './second-city.js';
 import { plainHeightAt, carveRiver, gradeRoads, bridgeDeckAt, eastRoadInfo, riverInfo, RIVER_HALF, SEA_Y, PLAIN } from './east-plain.js';
 import { siteLand, inSiteWalkable, pierDeckAt, coastDeckAt, inCove, brookInfo, BROOK_HALF } from './map-sites.js';
+import { megaDecks, megaBlocks } from './mega-data.js';
 import { tribulaHeightAt, tribulaMaskAt, inTribulaWalkable, TRIBULA_PATCH } from './tribula.js';
 import { waystationHeightAt, waystationMaskAt, inWaystationWalkable, WAYSTATION_PATCH } from './waystation.js';
 
@@ -136,11 +137,13 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
     else { const r = eastRoadInfo(x, z); if (r.d <= r.width / 2) out.push(r.y); }
     const pier = pierDeckAt(x, z); if (pier !== null) out.push(pier); // 魚市棧橋
     const coast = coastDeckAt(x, z); if (coast !== null) out.push(coast); // 南灣石橋、港口棧橋、砲台平台
+    out.push(...megaDecks(x, z)); // 行政巨構
     if (insetOf(HILL_WORLD, x, z) > 0) {
       const lx = x - HILL_TOWN.dx, lz = z - HILL_TOWN.dz, r = hillRoadInfo(x, z);
       if (r.d <= 2.6) out.push(r.y);
       for (const s of [city2StairInfo(lx, lz), city2RampInfo(lx, lz)]) if (s) out.push(s.y);
       for (const y of [city2LaneDeck(lx, lz), city2PierDeck(lx, lz)]) if (y !== null) out.push(y);
+      out.push(...hillKeepDecks(x, z)); // 主堡石階與塔頂
     }
     return out;
   };
@@ -155,6 +158,7 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
   };
   /** 能否從 (x,z) 往 (nx,nz) 踏一步：太陡或階太高就擋，往下不擋。 */
   const canStep = (x, z, nx, nz, feet) => {
+    if (hillKeepBlocks(x, z, nx, nz, feet) || megaBlocks(x, z, nx, nz, feet)) return false;
     const a = walkAt(nx, nz, feet), rise = a - feet;
     if (rise > WALK.stepUp) return false;
     const len = Math.hypot(nx - x, nz - z); if (len < 1e-6 || rise <= 0) return true;
