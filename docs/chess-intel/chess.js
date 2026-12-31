@@ -1,6 +1,6 @@
 // F007 情報棋局最小原型 — deterministic core (browser + node)
 // 規格: private kttcat/muse-rules-index #79。無隨機下注: seed 只決定開局重排,
-// 對局中老手按習慣 deterministic 行動, 同局面必同結果。
+// 對局中守衛按習慣 deterministic 行動, 同局面必同結果。
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) module.exports = factory();
   else root.ChessIntel = factory();
@@ -8,9 +8,9 @@
   'use strict';
   var W = 6, H = 7, AP_MAX = 20;
   var HABITS = [
-    { id: 'midline', name: '搶中線', text: '落後必搶中線: 先往中央兩欄靠, 到中線後直線逼近委託人。' },
-    { id: 'charger', name: '直線衝鋒', text: '與委託人同欄時衝 2 格, 否則橫移 1 格對齊委託人欄位。' },
-    { id: 'hunter', name: '獵牽制者', text: '優先逼近最近的怪物子; 每第 3 回合改斜線逼近委託人(雙攻前搖)。' }
+    { id: 'midline', name: '搶中線', text: '落後必搶中線: 先往中央兩欄靠, 到中線後直線逼近主角。' },
+    { id: 'charger', name: '直線衝鋒', text: '與主角同欄時衝 2 格, 否則橫移 1 格對齊主角欄位。' },
+    { id: 'hunter', name: '獵牽制者', text: '優先逼近最近的支配種; 每第 3 回合改斜線逼近主角(雙攻前搖)。' }
   ];
   function rng(seed) { // mulberry32, 只用於開局重排
     var a = seed >>> 0;
@@ -27,7 +27,7 @@
   function newGame(seed) {
     var r = rng(seed);
     var cols = [0, 1, 2, 3, 4, 5];
-    // Fisher-Yates with seeded rng: 重排老手欄位與習慣配對
+    // Fisher-Yates with seeded rng: 重排守衛欄位與習慣配對
     for (var i = cols.length - 1; i > 0; i--) {
       var j = Math.floor(r() * (i + 1)); var t = cols[i]; cols[i] = cols[j]; cols[j] = t;
     }
@@ -38,11 +38,12 @@
     var clientCol = 2 + Math.floor(r() * 2); // 2 or 3
     return {
       seed: seed, turn: 0, ap: AP_MAX, status: 'playing', log: [], intelBought: 0, augments: [], pendingAugment: null, pinBonus: 0, shield: false, intelFree: false,
+      identity: Math.floor(r() * 3), chain: 0, stealth: 0,
       client: { x: clientCol, y: H - 1 },
       guards: [{ x: clientCol - 1, y: H - 1, alive: true }, { x: clientCol + 1, y: H - 1, alive: true }],
-      dealer: { x: 5, y: 0 }, // 莊家子: 不攻擊, 怪物子相鄰時情報免費
+      dealer: { x: 5, y: 0 }, // 莊家子: 不攻擊, 支配種相鄰時情報免費
       enemies: [0, 1, 2].map(function (n) {
-        return { x: cols[n * 2], y: 1 + (n % 2), habit: habits[n], pinned: 0, immune: false, revealed: false };
+        return { x: cols[n * 2], y: 1 + (n % 2), habit: habits[n], pinned: 0, immune: false, revealed: false, hp: 3, alive: true };
       })
     };
   }
@@ -51,17 +52,18 @@
     for (var i = 0; i < s.guards.length; i++)
       if (s.guards[i].alive && s.guards[i].x === x && s.guards[i].y === y && ignore !== 'g' + i) return 'g' + i;
     for (var j = 0; j < s.enemies.length; j++)
-      if (s.enemies[j].x === x && s.enemies[j].y === y && ignore !== 'e' + j) return 'e' + j;
+      if (s.enemies[j].alive !== false && s.enemies[j].x === x && s.enemies[j].y === y && ignore !== 'e' + j) return 'e' + j;
     if (s.dealer.x === x && s.dealer.y === y) return 'dealer';
     return null;
   }
   function sign(n) { return n > 0 ? 1 : n < 0 ? -1 : 0; }
 
-  // 老手下一步(純函數): 回傳目標格, 不改 state。情報揭露與實際行動共用此函數,
+  // 守衛下一步(純函數): 回傳目標格, 不改 state。情報揭露與實際行動共用此函數,
   // 保證「買滿情報必能預測每一步」。
   function enemyIntent(s, idx, forTurn) {
     if (forTurn === undefined) forTurn = s.turn + 1;
     var e = s.enemies[idx];
+    if (e.alive === false) return { x: e.x, y: e.y, pinned: true };
     if (e.pinned > 0) return { x: e.x, y: e.y, pinned: true };
     var c = s.client, nx = e.x, ny = e.y;
     if (e.habit === 0) { // 搶中線
@@ -85,7 +87,7 @@
       }
     }
     nx = Math.max(0, Math.min(W - 1, nx)); ny = Math.max(0, Math.min(H - 1, ny));
-    // 被其他老手/莊家擋住則停留(deterministic)
+    // 被其他守衛/莊家擋住則停留(deterministic)
     var occ = occupied(s, nx, ny, 'e' + idx);
     if (occ && occ !== 'client' && occ[0] !== 'g') { nx = e.x; ny = e.y; }
     return { x: nx, y: ny, pinned: false };
@@ -108,28 +110,29 @@
     var its = intents(s, s.turn); // turn 已遞增
     for (var i = 0; i < s.enemies.length; i++) {
       var e = s.enemies[i];
+      if (e.alive === false) continue;
       if (e.pinned > 0) { e.pinned--; if (e.pinned === 0) e.immune = true; continue; }
       e.x = its[i].x; e.y = its[i].y; e.immune = false;
     }
     // 同時結算後才判逮住/棄子, 與 intents 預測一致
-    s.enemies.forEach(function (e) {
+    s.enemies.forEach(function (e) { if (e.alive === false) return;
       s.guards.forEach(function (g) {
-        if (g.alive && g.x === e.x && g.y === e.y) { g.alive = false; s.log.push('怪物子棄子擋下老手'); }
+        if (g.alive && g.x === e.x && g.y === e.y) { g.alive = false; s.log.push('支配種棄子擋下守衛'); }
       });
-      if (e.x === s.client.x && e.y === s.client.y) { if (s.shield) { s.shield = false; e.y = Math.max(0, e.y - 2); s.log.push('提燈庇護抵擋一次'); } else { s.status = 'lost'; s.log.push('委託人被老手逮住'); } }
+      if (e.x === s.client.x && e.y === s.client.y) { if (s.stealth > 0) { s.log.push('主角潛行隱蔽，守衛擦身而過'); } else if (s.shield) { s.shield = false; e.y = Math.max(0, e.y - 2); s.log.push('提燈庇護抵擋一次'); } else { s.status = 'lost'; s.log.push('主角被守衛逮住'); } }
     });
   }
 
   // action: {type:'move',piece:'client'|'g0'|'g1',x,y} | {type:'pin',guard:0|1,enemy:n}
   //       | {type:'intel',enemy:n} | {type:'wait'}
-  // 情報即步數: intel 耗 1 AP 且不觸發老手行動(買情報是思考, 不是落子);
-  // 但 AP 總量有限, 買越多能走的步越少。莊家子相鄰怪物子時情報免費。
+  // 情報即步數: intel 耗 1 AP 且不觸發守衛行動(買情報是思考, 不是落子);
+  // 但 AP 總量有限, 買越多能走的步越少。莊家子相鄰支配種時情報免費。
   var AUGMENTS = [
     { id: 'ap4', name: '潮汐步', text: '行動點 +4' },
     { id: 'pin1', name: '鐵索', text: '牽制持續 +1 回合' },
-    { id: 'shield', name: '提燈庇護', text: '委託人被逮住時抵擋一次' },
+    { id: 'shield', name: '提燈庇護', text: '主角被逮住時抵擋一次' },
     { id: 'intel', name: '情報網', text: '情報全免費' },
-    { id: 'revive', name: '喚回', text: '復活一隻怪物子（無陣亡則 +2 行動點）' }
+    { id: 'revive', name: '喚回', text: '復活一隻支配種（無陣亡則 +2 行動點）' }
   ];
   function augmentChoices(s) {
     var r = rng(s.seed + s.turn * 7919), pool = AUGMENTS.slice(), out = [];
@@ -165,7 +168,7 @@
       var price = intelPrice(s);
       if (s.ap < price) return { ok: false, reason: 'no-ap', state: s0 };
       s.ap -= price; s.intelBought++; e.revealed = true;
-      s.log.push('情報: 老手' + (a.enemy + 1) + ' 習慣「' + HABITS[e.habit].name + '」');
+      s.log.push('情報: 守衛' + (a.enemy + 1) + ' 習慣「' + HABITS[e.habit].name + '」');
       if (s.ap <= 0) s.status = 'lost';
       return { ok: true, state: s };
     }
@@ -173,7 +176,8 @@
     if (a.type === 'move') {
       var p = a.piece === 'client' ? s.client : s.guards[Number(a.piece[1])];
       if (!p || p.alive === false) return { ok: false, reason: 'dead', state: s0 };
-      if (Math.abs(a.x - p.x) + Math.abs(a.y - p.y) !== 1) return { ok: false, reason: 'not-adjacent', state: s0 };
+      var dist = Math.abs(a.x - p.x) + Math.abs(a.y - p.y); var maxDist = a.piece === 'client' ? 1 : 2; // 支配種強化: 一步跨2格
+      if (dist < 1 || dist > maxDist) return { ok: false, reason: 'not-adjacent', state: s0 };
       if (a.x < 0 || a.x >= W || a.y < 0 || a.y >= H) return { ok: false, reason: 'oob', state: s0 };
       if (occupied(s, a.x, a.y, a.piece)) return { ok: false, reason: 'occupied', state: s0 };
       p.x = a.x; p.y = a.y;
@@ -181,12 +185,19 @@
       var g = s.guards[a.guard], en = s.enemies[a.enemy];
       if (!g || !g.alive || !en) return { ok: false, reason: 'bad-pin', state: s0 };
       if (Math.abs(g.x - en.x) + Math.abs(g.y - en.y) !== 1) return { ok: false, reason: 'not-adjacent', state: s0 };
+      if (en.alive === false) return { ok: false, reason: 'dead', state: s0 };
       if (en.pinned > 0 || en.immune) return { ok: false, reason: 'pin-immune', state: s0 };
-      en.pinned = 2 + (s.pinBonus || 0); s.log.push('牽制老手' + (a.enemy + 1) + ' 兩回合');
-    } else if (a.type !== 'wait') return { ok: false, reason: 'unknown', state: s0 };
+      // 支配種強化: 對撞傷害2(守衛HP3)、擊退1格、牽制3回合、連鎖計數、擊破固定返還1AP
+      en.hp = (en.hp === undefined ? 3 : en.hp) - 2; s.chain = (s.chain || 0) + 1;
+      var kx = en.x + sign(en.x - g.x), ky = en.y + sign(en.y - g.y);
+      if (kx >= 0 && kx < W && ky >= 0 && ky < H && !occupied(s, kx, ky, 'e' + a.enemy)) { en.x = kx; en.y = ky; }
+      if (en.hp <= 0) { en.alive = false; en.pinned = 0; s.ap += 1; s.log.push('支配種對撞擊破守衛' + (a.enemy + 1) + ' 連鎖x' + s.chain + ' AP+1'); }
+      else { en.pinned = 3 + (s.pinBonus || 0); s.log.push('支配種對撞守衛' + (a.enemy + 1) + ' -2HP 擊退牽制3回合 連鎖x' + s.chain); }
+    } else if (a.type === 'stealth') { if (s.stealth > 0) return { ok: false, reason: 'already-stealth', state: s0 }; s.stealth = 2; s.log.push('主角潛行隱蔽2回合'); }
+    else if (a.type !== 'wait') return { ok: false, reason: 'unknown', state: s0 };
     s.ap -= 1; s.turn += 1;
-    if (s.client.y === 0) { s.status = 'won'; s.log.push('護送委託人到對岸'); return { ok: true, state: s }; }
-    enemyPhase(s);
+    if (s.client.y === 0) { s.status = 'won'; s.log.push('護送主角到對岸'); return { ok: true, state: s }; }
+    enemyPhase(s); if (s.stealth > 0) s.stealth--;
     if (s.status === 'playing' && (s.turn === 3 || s.turn === 6)) s.pendingAugment = augmentChoices(s);
     if (s.status === 'playing' && s.ap <= 0) { s.status = 'lost'; s.log.push('行動點耗盡'); }
     return { ok: true, state: s };
@@ -194,12 +205,13 @@
 
   function legalActions(s) {
     if (s.pendingAugment) return s.pendingAugment.map(function (id) { return { type: 'augment', id: id }; });
-    var acts = [{ type: 'wait' }];
+    var acts = [{ type: 'wait' }]; if (!s.stealth) acts.push({ type: 'stealth' });
     var pieces = ['client', 'g0', 'g1'];
     pieces.forEach(function (pid) {
       var p = pid === 'client' ? s.client : s.guards[Number(pid[1])];
       if (!p || p.alive === false) return;
-      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+      var dirs = pid === 'client' ? [[1,0],[-1,0],[0,1],[0,-1]] : [[1,0],[-1,0],[0,1],[0,-1],[2,0],[-2,0],[0,2],[0,-2],[1,1],[1,-1],[-1,1],[-1,-1]];
+      dirs.forEach(function (d) {
         var x = p.x + d[0], y = p.y + d[1];
         if (x >= 0 && x < W && y >= 0 && y < H && !occupied(s, x, y, pid))
           acts.push({ type: 'move', piece: pid, x: x, y: y });
@@ -208,7 +220,7 @@
     s.guards.forEach(function (g, gi) {
       if (!g.alive) return;
       s.enemies.forEach(function (e, ei) {
-        if (Math.abs(g.x - e.x) + Math.abs(g.y - e.y) === 1 && e.pinned === 0 && !e.immune)
+        if (e.alive !== false && Math.abs(g.x - e.x) + Math.abs(g.y - e.y) === 1 && e.pinned === 0 && !e.immune)
           acts.push({ type: 'pin', guard: gi, enemy: ei });
       });
     });
@@ -217,7 +229,7 @@
   function stateKey(s) {
     return [s.client.x, s.client.y,
       s.guards.map(function (g) { return g.alive ? g.x + ',' + g.y : 'x'; }).join(';'),
-      s.enemies.map(function (e) { return e.x + ',' + e.y + ',' + e.pinned + ',' + (e.immune ? 1 : 0); }).join(';'),
+      s.enemies.map(function (e) { return e.x + ',' + e.y + ',' + e.pinned + ',' + (e.immune ? 1 : 0) + ',' + (e.hp === undefined ? 3 : e.hp); }).join(';') + '|' + (s.stealth || 0),
       s.turn % 3, s.ap, (s.pendingAugment||[]).join(','), s.pinBonus, s.shield?1:0].join('|');
   }
   // BFS 證明可通關(不買情報)。回傳最短行動序列或 null。

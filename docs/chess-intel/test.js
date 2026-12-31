@@ -64,4 +64,21 @@ ok(solved >= 27, 'at least 27/30 seeds solvable without intel');
   const r = C.applyAction(s, { type: 'augment', id: s.pendingAugment[0] });
   ok(r.ok && !r.state.pendingAugment, 'augment applied');
 }
+// 7. 支配種強化/主角潛行/身份 (uyu: 怪物子不夠強、潛行+4X、狼人殺)
+{
+  let s = C.newGame(7);
+  ok(s.enemies.every(e => e.hp === 3 && e.alive), 'guard hp3');
+  ok(s.identity >= 0 && s.identity <= 2 && C.newGame(7).identity === s.identity, 'hidden identity deterministic seed');
+  const g = s.guards[0];
+  const far = C.legalActions(s).some(a => a.type === 'move' && a.piece === 'g0' && Math.abs(a.x-g.x)+Math.abs(a.y-g.y) === 2);
+  ok(far, 'dominant species moves 2 cells');
+  // place guard adjacent enemy and pin-attack
+  s.guards[0].x = s.enemies[0].x; s.guards[0].y = Math.min(6, s.enemies[0].y + 1);
+  if (s.guards[0].y === s.enemies[0].y) s.guards[0].y--;
+  const r = C.applyAction(s, { type: 'pin', guard: 0, enemy: 0 });
+  ok(r.ok && r.state.enemies[0].hp === 1 && r.state.chain === 1, 'dominant clash -2HP chain x1 hp=' + (r.state.enemies[0]||{}).hp);
+  const st = C.applyAction(C.newGame(7), { type: 'stealth' });
+  ok(st.ok && st.state.stealth === 1, 'protagonist stealth 2 turns ticking');
+}
+
 process.exit(fail ? 1 : 0);
