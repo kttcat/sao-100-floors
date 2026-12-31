@@ -103,7 +103,6 @@ function pieceAt(x,y){
   if(s.client.x===x&&s.client.y===y)return{icon:'🧳',tag:'主角',id:'client'};
   for(let i=0;i<2;i++){const g=s.guards[i];if(g.alive&&g.x===x&&g.y===y)return{icon:'🐺',tag:'支配種',id:'g'+i};}
   for(let i=0;i<3;i++){const e=s.enemies[i];if(e.x===x&&e.y===y)return{icon:'♟',tag:'守衛'+(i+1)+(e.pinned?'·牽制'+e.pinned:''),id:'e'+i};}
-  if(s.dealer.x===x&&s.dealer.y===y)return{icon:'🏮',tag:'莊家',id:'dealer'};
   return null;
 }
 
@@ -163,7 +162,7 @@ function token(kind,i){const g=new THREE.Group();let body;
     m.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;n.frustumCulled=false;}});
     g.remove(body);g.add(m);g.userData.model=true;},undefined,()=>{});
   return g;}
-const T={client:token('client'),g:[token('guard',0),token('guard',1)],e:[0,1,2].map(i=>token('enemy',i)),dealer:token('dealer')};
+const T={client:token('client'),g:[token('guard',0),token('guard',1)],e:[0,1,2].map(i=>token('enemy',i))}; // 情報商已拿掉（core 莊家格僅保留判定，不顯示）
 // 意圖標記、選取環、聚光燈
 const ringG=new THREE.RingGeometry(.45,.62,24);
 const intentMk=[0,1,2].map(()=>{const m=new THREE.Mesh(ringG,new THREE.MeshBasicMaterial({color:0xff5a46,transparent:true,opacity:.9,side:2}));m.rotation.x=-Math.PI/2;m.position.y=.1;S.add(m);return m;});
@@ -175,6 +174,9 @@ const cones=[0,1,2].map(()=>{const m=new THREE.Mesh(new THREE.CircleGeometry(3.6
 let burstPts=null,burstT=0;function burst(){const n=90,posArr=new Float32Array(n*3);for(let i=0;i<n;i++){posArr[i*3]=(Math.random()-.5)*3;posArr[i*3+1]=Math.random()*2+.4;posArr[i*3+2]=(Math.random()-.5)*3;}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(posArr,3));
  if(burstPts)S.remove(burstPts);burstPts=new THREE.Points(g,new THREE.PointsMaterial({color:0xffc040,size:.14,transparent:true,opacity:1}));S.add(burstPts);burstT=1;}
+const safeLb=label('🟢 安全區','#8affb0');safeLb.scale.set(3.4,.85,1);safeLb.position.set(0,1.5,OZ-TS*.95);S.add(safeLb);
+const safeBar=new THREE.Mesh(new THREE.BoxGeometry(C.W*TS,.1,.16),new THREE.MeshStandardMaterial({color:0x2fae5f,emissive:0x1a7a3a,emissiveIntensity:1.2}));
+safeBar.position.set(0,.42,OZ-TS*.55);S.add(safeBar);
 const day={bg:new THREE.Color(0x0c0508),hemi:.7,sun:1.3},night={bg:new THREE.Color(0x05020a),hemi:.25,sun:.3};
 let targets=new Map();
 function sync3d(){
@@ -182,15 +184,14 @@ function sync3d(){
   S.background.copy(P.bg);S.fog.color.copy(P.bg);hemi.intensity=P.hemi;sun.intensity=P.sun;
   const inBattle=['battle','clear','end'].includes(run.phase);
   const its=C.intents(s);
-  tiles.forEach(t=>{const {x,y}=t.userData;let col=y===0?0x2f7a4a:((x+y)%2?0x5a3a26:0x7a5236);
+  tiles.forEach(t=>{const {x,y}=t.userData;let col=y===0?0x2fae5f:((x+y)%2?0x5a3a26:0x7a5236);
     if(run.spot.some(p=>p[0]===x&&p[1]===y))col=0xf2c94c;
     if(sel&&inBattle){const me=sel==='client'?s.client:s.guards[+sel[1]];if(me&&Math.abs(x-me.x)+Math.abs(y-me.y)===1&&!pieceAt(x,y))col=0x9fd88a;}
-    t.material.color.setHex(col);t.material.emissive=new THREE.Color(run.spot.some(p=>p[0]===x&&p[1]===y)?0x403000:0);});
+    t.material.color.setHex(col);t.material.emissive=new THREE.Color(run.spot.some(p=>p[0]===x&&p[1]===y)?0x403000:y===0?0x0d4a22:0);});
   const put=(g,p,vis)=>{g.visible=vis;targets.set(g,pos(p.x,p.y));};
   put(T.client,s.client,inBattle);T.g.forEach((g,i)=>put(g,s.guards[i],inBattle&&s.guards[i].alive));
   T.e.forEach((g,i)=>{const e=s.enemies[i];put(g,e,inBattle);const tx=g.userData.base+' HP'+Math.max(0,e.hp===undefined?3:e.hp)+(e.alive===false?' 擊破':e.pinned?' 牽制'+e.pinned:'')+(e.revealed?' ·'+C.HABITS[e.habit].name:'');
     if(g.userData.cur!==tx){g.remove(g.userData.lb);g.userData.lb=label(tx,'#ffb1a6');g.userData.lb.scale.set(1.6,.32,1);g.userData.lb.position.y=2.05;g.add(g.userData.lb);g.userData.cur=tx;}});
-  put(T.dealer,s.dealer,inBattle);
   cones.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.alive!==false&&s.status==='playing';if(m.visible){const v=pos(e.x,e.y),cv2=pos(s.client.x,s.client.y);m.position.set(v.x,.42,v.z);m.rotation.z=Math.atan2(-(cv2.z-v.z),cv2.x-v.x);}});
   intentMk.forEach((m,i)=>{const show=inBattle&&s.status==='playing'&&s.enemies[i].revealed&&!its[i].pinned;m.visible=show;if(show)m.position.set(pos(its[i].x,its[i].y).x,.1,pos(its[i].x,its[i].y).z);});
   const sp=sel==='client'?s.client:sel?s.guards[+sel[1]]:null;selMk.visible=!!sp&&inBattle;if(sp){const v=pos(sp.x,sp.y);selMk.position.set(v.x,.11,v.z);}
@@ -239,7 +240,7 @@ function render(){
   document.querySelectorAll('[data-aug]').forEach(b=>b.onclick=()=>act({type:'augment',id:b.dataset.aug}));
   const its=C.intents(s);
   $('intel').innerHTML=battle?s.enemies.map((e,i)=>{const hb=C.HABITS[e.habit];
-    return `<div>♟ 守衛${i+1}：${e.revealed?`「${hb.name}」${hb.text} 下一步→紅圈(${its[i].x},${its[i].y})`:'習慣未揭露 '+`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}</div>`;}).join('')+'<div class="muted">主角潛行1格、支配種（狼）跨2格；選支配種點相鄰守衛＝對撞-2HP擊退牽制連鎖。主角到最遠綠列。</div>':'';
+    return `<div>♟ 守衛${i+1}：${e.revealed?`「${hb.name}」${hb.text} 下一步→紅圈(${its[i].x},${its[i].y})`:'習慣未揭露 '+`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}</div>`;}).join('')+'<div class="muted">主角潛行1格、支配種（狼）跨2格；選支配種點相鄰守衛＝對撞-2HP擊退牽制連鎖。🟢 綠列＝安全區，主角抵達即獲勝。</div>':'';
   document.querySelectorAll('[data-intel]').forEach(b=>b.onclick=()=>act({type:'intel',enemy:+b.dataset.intel}));
   $('actions').style.display=battle?'flex':'none';$('wait').disabled=s.status!=='playing';
   $('log').textContent=battle?s.log.slice(-3).join('　'):'';
