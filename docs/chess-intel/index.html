@@ -1,63 +1,37 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>F007 染紋競技原型</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>F007 染紋競技原型（3D）</title>
 <style>
-body{margin:0;font-family:system-ui,sans-serif;background:#14161a;color:#e8e6df;display:flex;justify-content:center}
-main{width:min(430px,100vw);padding:12px;box-sizing:border-box}
-h1{font-size:18px;margin:4px 0} .sub{font-size:13px;color:#a9a698;margin-bottom:8px}
-#hud{display:flex;gap:8px;font-size:14px;margin:8px 0;flex-wrap:wrap}
-#hud span{background:#22252c;border:1px solid #3a3e47;border-radius:8px;padding:4px 10px}
-#board{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
-.cell{aspect-ratio:1;background:#22252c;border:1px solid #3a3e47;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;cursor:pointer;position:relative}
-.cell.goal{background:#2c3a2e}.cell.spot{background:#4a3a1a;box-shadow:inset 0 0 0 2px #d8b45a}.cell.sel{outline:2px solid #d8b45a}.cell.move{outline:2px dashed #7fb069}
-.cell .tag{font-size:10px;color:#a9a698}.cell .intent{position:absolute;top:2px;right:4px;font-size:11px;color:#e07a5f}
-button{background:#2c3038;color:#e8e6df;border:1px solid #4a4f5a;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
-button:disabled{opacity:.45}
-#intel{display:grid;gap:6px;margin:10px 0}.card{background:#1d2026;border:1px solid #3a3e47;border-radius:8px;padding:8px;font-size:13px}
-#log{font-size:13px;color:#a9a698;min-height:54px;white-space:pre-line}
-.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
-#augment:empty,#tutorial:empty{display:none}
-#run{margin:8px 0}.quests{display:grid;gap:6px}.path{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
-.node{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:#22252c;border:1px solid #3a3e47;border-radius:8px;font-size:16px}
-.node.cur{outline:2px solid #d8b45a}.node.done{opacity:.45}
-/* 桌面寬版：棋盤左、情報欄右；手機直向維持單欄 */
+html,body{margin:0;height:100%;overflow:hidden;background:#0e1014;font-family:system-ui,sans-serif;color:#efeadc}
+#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}
+#top{position:fixed;top:8px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;font-size:13px}
+#top span{background:rgba(14,16,20,.72);border:1px solid rgba(216,180,90,.35);border-radius:8px;padding:3px 9px}
+#top b{font-size:14px}
+#panel{position:fixed;left:8px;right:8px;bottom:8px;max-height:40vh;overflow:auto;background:rgba(14,16,20,.84);border:1px solid rgba(216,180,90,.3);border-radius:12px;padding:8px 10px;font-size:13px;box-sizing:border-box;backdrop-filter:blur(4px)}
+button{background:#2c3038;color:#efeadc;border:1px solid #5a5f6a;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer;text-align:left}
+button:disabled{opacity:.4}button.hot{border-color:#d8b45a}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:5px 0}.row button{flex:1 1 140px}
+small{color:#b9b4a4}.msg{margin:2px 0 4px}.muted{color:#b9b4a4}
+.intel{display:grid;gap:4px;margin:4px 0}.intel div{background:rgba(40,44,52,.6);border-radius:6px;padding:4px 6px}
+.path{display:inline-flex;gap:4px;margin-right:8px}.node{padding:1px 6px;border:1px solid #444;border-radius:6px}.node.cur{border-color:#d8b45a;color:#d8b45a}.node.done{opacity:.45}
+#tut{color:#d8b45a}
 @media (min-width:900px){
-  main{width:min(1100px,100vw);padding:24px 28px;display:grid;column-gap:28px;row-gap:10px;align-items:start;justify-content:center;
-    grid-template-columns:minmax(0,620px) 380px;
-    grid-template-areas:"title title" "sub sub" "board run" "board tutorial" "board hud" "board augment" "board intel" "board actions" "board log";}
-  h1{grid-area:title;font-size:28px}
-  .sub{grid-area:sub;font-size:15px;max-width:820px}
-  #board{grid-area:board;gap:8px}
-  .cell{font-size:40px;border-radius:12px}
-  .cell .tag{font-size:13px}
-  .cell .intent{font-size:14px;top:6px;right:8px}
-  #run{grid-area:run}
-  #tutorial{grid-area:tutorial}
-  #hud{grid-area:hud;margin:0}
-  #augment{grid-area:augment}
-  #intel{grid-area:intel;margin:0}
-  #actions{grid-area:actions;margin:0}
-  #log{grid-area:log}
-  .card{font-size:14px;padding:12px}
-  button{padding:10px 16px}
+  #panel{left:auto;right:16px;top:56px;bottom:16px;width:380px;max-height:none;font-size:14px;padding:12px 14px}
+  #top{right:420px;font-size:14px}
 }
-</style></head><body><main>
-<h1>染紋競技（原型）</h1>
-<div class="sub">接任務→夜間潛入廄舍查染紋→染紋構築三選一→三輪淘汰賽。護送委託人🧳到對岸（綠列）；老手習慣可預測，情報首購免費。點棋子→點相鄰格移動；怪物子相鄰老手可牽制。</div>
-<div id="run"></div><div id="tutorial" class="card"></div><div id="hud"></div><div id="augment"></div>
-<div id="board"></div>
-<div class="row" id="actions">
-<button id="wait">等待一回合</button>
-<button id="restart">重開（同 seed）</button>
-<button id="newseed">新局（重排）</button>
-</div>
-<div id="intel"></div>
-<div id="log"></div>
-</main>
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div id="top"></div>
+<div id="panel"><div id="run"></div><div id="tut"></div><div id="aug"></div><div id="intel" class="intel"></div>
+<div class="row" id="actions"><button id="wait">等待一回合</button><button id="restart">重開（同 seed）</button><button id="newseed">新局（重排）</button></div>
+<div id="log" class="muted"></div></div>
 <script src="chess.js"></script>
-<script>
-const C=window.ChessIntel;
+<script type="module">
+import * as THREE from 'three';
+const C=window.ChessIntel;window.__dbg=()=>({run,s});
 let seed=Number(new URLSearchParams(location.search).get('seed'))||20261231;
 let s=C.newGame(seed), sel=null, tut=0;
 // 接任務→路徑棋盤(步數骰/區域節點)→怪物競技→祝福/事件→Boss節點→難度層
@@ -119,56 +93,119 @@ function pieceAt(x,y){
   if(s.dealer.x===x&&s.dealer.y===y)return{icon:'🏮',tag:'莊家',id:'dealer'};
   return null;
 }
+
+// ---------- 3D 競技場 ----------
+const cv=$('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(2,devicePixelRatio));R.shadowMap.enabled=true;
+const S=new THREE.Scene();const cam=new THREE.PerspectiveCamera(45,1,0.1,200);
+const hemi=new THREE.HemisphereLight(0xfff4dc,0x6a5a40,1.1);S.add(hemi);
+const sun=new THREE.DirectionalLight(0xffe2b0,2.2);sun.position.set(6,12,4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});S.add(sun);
+const TS=1.1,OX=-(C.W-1)*TS/2,OZ=-(C.H-1)*TS/2;const pos=(x,y)=>new THREE.Vector3(OX+x*TS,0,OZ+y*TS);
+// 沙地＋石階看台＋柱列剪影（希臘風常夏，簡單幾何）
+const sand=new THREE.Mesh(new THREE.CircleGeometry(14,48),new THREE.MeshStandardMaterial({color:0xd9c39a,roughness:1}));sand.rotation.x=-Math.PI/2;sand.receiveShadow=true;S.add(sand);
+const stoneM=new THREE.MeshStandardMaterial({color:0xece4d2,roughness:.9});
+for(let i=0;i<3;i++){const r=new THREE.Mesh(new THREE.CylinderGeometry(9+i*1.2,9+i*1.2,.5,48,1,true,0,Math.PI*2),stoneM);r.position.y=.25+i*.5;r.material.side=THREE.DoubleSide;S.add(r);
+  const st=new THREE.Mesh(new THREE.RingGeometry(9+i*1.2,10.2+i*1.2,48),stoneM);st.rotation.x=-Math.PI/2;st.position.y=.5+i*.5;S.add(st);}
+const colG=new THREE.CylinderGeometry(.22,.26,3.2,10);
+for(let i=0;i<20;i++){const a=i/20*Math.PI*2;const c=new THREE.Mesh(colG,stoneM);c.position.set(Math.cos(a)*12.6,3.1,Math.sin(a)*12.6);c.castShadow=true;S.add(c);}
+const lintel=new THREE.Mesh(new THREE.TorusGeometry(12.6,.25,6,60),stoneM);lintel.rotation.x=Math.PI/2;lintel.position.y=4.8;S.add(lintel);
+S.background=new THREE.Color(0x9cc9e8);S.fog=new THREE.Fog(0x9cc9e8,22,60);
+// 6x7 格
+const tileG=new THREE.BoxGeometry(TS*.94,.08,TS*.94);const tiles=[];
+for(let y=0;y<C.H;y++)for(let x=0;x<C.W;x++){const m=new THREE.Mesh(tileG,new THREE.MeshStandardMaterial({color:0xb79e74}));m.position.copy(pos(x,y));m.position.y=.04;m.receiveShadow=true;m.userData={x,y};S.add(m);tiles.push(m);}
+// 標籤 sprite
+function label(t,col){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.fillStyle='rgba(14,16,20,.75)';g.roundRect(4,8,248,48,12);g.fill();
+  g.fillStyle=col||'#efeadc';g.font='bold 30px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,128,33);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));sp.scale.set(1.1,.28,1);sp.renderOrder=10;return sp;}
+function token(kind,i){const g=new THREE.Group();let body;
+  if(kind==='client'){body=new THREE.Mesh(new THREE.BoxGeometry(.5,.55,.38),new THREE.MeshStandardMaterial({color:0xe0b84a,metalness:.3,roughness:.5}));body.position.y=.35;}
+  else if(kind==='guard'){body=new THREE.Mesh(new THREE.ConeGeometry(.3,.75,6),new THREE.MeshStandardMaterial({color:0x4f8fd0}));body.position.y=.45;}
+  else if(kind==='enemy'){body=new THREE.Mesh(new THREE.CylinderGeometry(.24,.32,.9,12),new THREE.MeshStandardMaterial({color:0xb5453a}));body.position.y=.5;
+    const h=new THREE.Mesh(new THREE.SphereGeometry(.2,12,8),body.material);h.position.y=1.08;h.castShadow=true;g.add(h);}
+  else{body=new THREE.Mesh(new THREE.CylinderGeometry(.12,.2,.7,8),new THREE.MeshStandardMaterial({color:0x5a4a3a}));body.position.y=.35;
+    const l=new THREE.Mesh(new THREE.SphereGeometry(.18,12,8),new THREE.MeshStandardMaterial({color:0xffb347,emissive:0xff8a20,emissiveIntensity:1.5}));l.position.y=.85;g.add(l);}
+  body.castShadow=true;g.add(body);const tx={client:'委託人',guard:'怪物子'+(i+1),enemy:'老手'+(i+1),dealer:'莊家'}[kind];
+  const lb=label(tx,kind==='enemy'?'#ffb1a6':kind==='guard'?'#a9d0ff':'#ffe29a');lb.position.y=1.55;g.add(lb);g.userData={kind,i,lb,base:tx};S.add(g);return g;}
+const T={client:token('client'),g:[token('guard',0),token('guard',1)],e:[0,1,2].map(i=>token('enemy',i)),dealer:token('dealer')};
+// 意圖標記、選取環、聚光燈
+const ringG=new THREE.RingGeometry(.3,.42,24);
+const intentMk=[0,1,2].map(()=>{const m=new THREE.Mesh(ringG,new THREE.MeshBasicMaterial({color:0xff5a46,transparent:true,opacity:.9,side:2}));m.rotation.x=-Math.PI/2;m.position.y=.1;S.add(m);return m;});
+const selMk=new THREE.Mesh(new THREE.RingGeometry(.42,.52,32),new THREE.MeshBasicMaterial({color:0xffe29a,side:2}));selMk.rotation.x=-Math.PI/2;selMk.position.y=.11;S.add(selMk);
+const spots=[0,1,2].map(()=>{const l=new THREE.SpotLight(0xfff0a0,0,12,.28,.4,1);l.position.set(0,7,0);S.add(l);S.add(l.target);
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,7,6),new THREE.MeshStandardMaterial({color:0x333}));S.add(pole);
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),new THREE.MeshStandardMaterial({color:0xfff0a0,emissive:0xfff0a0,emissiveIntensity:2}));S.add(lamp);return {l,pole,lamp};});
+const day={bg:new THREE.Color(0x9cc9e8),hemi:1.1,sun:2.2},night={bg:new THREE.Color(0x141a2e),hemi:.25,sun:.25};
+let targets=new Map();
+function sync3d(){
+  const night3=run.phase==='battle'&&run.round===2;const P=night3?night:day;
+  S.background.copy(P.bg);S.fog.color.copy(P.bg);hemi.intensity=P.hemi;sun.intensity=P.sun;
+  const inBattle=['battle','clear','end'].includes(run.phase);
+  const its=C.intents(s);
+  tiles.forEach(t=>{const {x,y}=t.userData;let col=y===0?0x7fae6a:0xb79e74;
+    if(run.spot.some(p=>p[0]===x&&p[1]===y))col=0xf2c94c;
+    if(sel&&inBattle){const me=sel==='client'?s.client:s.guards[+sel[1]];if(me&&Math.abs(x-me.x)+Math.abs(y-me.y)===1&&!pieceAt(x,y))col=0x9fd88a;}
+    t.material.color.setHex(col);t.material.emissive=new THREE.Color(run.spot.some(p=>p[0]===x&&p[1]===y)?0x403000:0);});
+  const put=(g,p,vis)=>{g.visible=vis;targets.set(g,pos(p.x,p.y));};
+  put(T.client,s.client,inBattle);T.g.forEach((g,i)=>put(g,s.guards[i],inBattle&&s.guards[i].alive));
+  T.e.forEach((g,i)=>{const e=s.enemies[i];put(g,e,inBattle);const tx=g.userData.base+(e.pinned?' 牽制'+e.pinned:'')+(e.revealed?' ·'+C.HABITS[e.habit].name:'');
+    if(g.userData.cur!==tx){g.remove(g.userData.lb);g.userData.lb=label(tx,'#ffb1a6');g.userData.lb.scale.set(1.6,.32,1);g.userData.lb.position.y=1.55;g.add(g.userData.lb);g.userData.cur=tx;}});
+  put(T.dealer,s.dealer,inBattle);
+  intentMk.forEach((m,i)=>{const show=inBattle&&s.status==='playing'&&s.enemies[i].revealed&&!its[i].pinned;m.visible=show;if(show)m.position.set(pos(its[i].x,its[i].y).x,.1,pos(its[i].x,its[i].y).z);});
+  const sp=sel==='client'?s.client:sel?s.guards[+sel[1]]:null;selMk.visible=!!sp&&inBattle;if(sp){const v=pos(sp.x,sp.y);selMk.position.set(v.x,.11,v.z);}
+  spots.forEach((o,i)=>{const p=run.spot[i];const on=!!p&&night3;o.l.intensity=on?60:0;o.pole.visible=o.lamp.visible=night3&&!run.spotBroken;
+    const v=p?pos(p[0],p[1]):pos(i*2,3);o.l.position.set(v.x*1.4,6.5,v.z*1.4+(i-1));o.l.target.position.copy(v);
+    o.pole.position.set(o.l.position.x,3.25,o.l.position.z);o.lamp.position.copy(o.l.position);});
+}
+function fit(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;
+  const desk=w>=900;cam.setViewOffset(w,h,desk?200:0,desk?0:h*0.17,w,h);// 主畫面避開 HUD
+  const d=desk?15:(w/h<.7?21:15);cam.position.set(0,d*.82,d*.62);cam.lookAt(0,0,.4);cam.updateProjectionMatrix();}
+addEventListener('resize',fit);fit();
+window.__proj=(x,y)=>{const v=pos(x,y);v.y=.1;v.project(cam);return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight];};
+const rc=new THREE.Raycaster(),mv=new THREE.Vector2();
+cv.addEventListener('pointerdown',ev=>{mv.set(ev.clientX/innerWidth*2-1,-ev.clientY/innerHeight*2+1);rc.setFromCamera(mv,cam);
+  const hit=rc.intersectObjects([...tiles,T.client,...T.g,...T.e],true)[0];if(!hit)return;
+  let o=hit.object;while(o&&!o.userData.kind&&o.userData.x===undefined)o=o.parent;if(!o)return;
+  if(o.userData.x!==undefined)return tap(o.userData.x,o.userData.y);
+  const k=o.userData.kind,p=k==='client'?s.client:k==='guard'?s.guards[o.userData.i]:s.enemies[o.userData.i];tap(p.x,p.y);});
+const clk=new THREE.Clock();
+R.setAnimationLoop(()=>{const t=clk.getElapsedTime();targets.forEach((v,g)=>{g.position.lerp(v,.18);});
+  intentMk.forEach(m=>m.scale.setScalar(1+.12*Math.sin(t*5)));R.render(S,cam);});
+// ---------- HUD ----------
 function render(){
-  const bracket='<div class="path">'+[0,1,2].map(i=>`<span class="node${i===run.round&&run.phase==='battle'?' cur':i<run.round?' done':''}">${['🐺','🐺','👑'][i]}</span>`).join('')+`<span>碎片 ${run.fragments}　染紋 ${run.dyes.length}　線索 ${run.clues.length}/3</span></div>`;
-  let runHtml=`<div class="card"><b>接任務 → 潛入查染紋 → 構築 → 三輪淘汰賽</b><br>${run.msg}`;
-  if(run.phase==='quest')runHtml+='<div class="quests">'+QUESTS.map(q=>`<button data-run="quest:${q.id}">${q.name}<br><small>${q.text}</small></button>`).join('')+'</div>';
-  else if(run.phase==='infiltrate')runHtml+=bracket+'<div class="quests">'+CLUES.map(c=>`<button data-run="clue:${c.id}" ${run.clues.includes(c.id)||run.clueLeft<=0?'disabled':''}>${c.name}<br><small>${c.text}</small></button>`).join('')+'</div><button data-run="tobuild">進構築 →</button>';
-  else if(run.phase==='build')runHtml+=bracket+'<div class="row">'+run.pendingDye.map(id=>{const d=DYES.find(x=>x.id===id);return `<button data-run="dye:${id}">🎨 ${d.name}：${d.text}</button>`;}).join('')+'</div>';
-  else if(run.phase==='battle')runHtml+=bracket+`<div>第 ${run.round+1}/3 輪競技中</div>`+(run.round===2&&!run.spotBroken?'<button data-run="breakspot">💥 破聚光燈（4行動點）</button>':'');
-  else if(run.phase==='clear')runHtml+=bracket+'<div>🏆 奪冠！真身揭穿，圖鑑解鎖。</div><div class="row"><button data-run="restart">結算回委託大廳</button></div>';
-  else if(run.phase==='end')runHtml+=bracket+'<div class="row"><button data-run="restart">回委託大廳重接任務</button></div>';
-  runHtml+='</div>';
-  $('run').innerHTML=runHtml;
-  document.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>runAction(b.dataset.run));
-  $('tutorial').innerHTML=tut<TUT.length?TUT[tut]+' <button id="tutnext">下一步</button> <button id="tutskip">跳過教學</button>':'';
-  if(tut<TUT.length){$('tutnext').onclick=()=>{tut++;render();};$('tutskip').onclick=()=>{tut=99;render();};}
-  $('augment').innerHTML=s.pendingAugment?'<div class="card"><b>三選一強化</b><div class="row">'+s.pendingAugment.map(id=>{const a=C.AUGMENTS.find(x=>x.id===id);return `<button data-aug="${id}">${a.name}：${a.text}</button>`;}).join('')+'</div></div>':'';
+  const bracket='<span class="path">'+[0,1,2].map(i=>`<span class="node${i===run.round&&run.phase==='battle'?' cur':i<run.round?' done':''}">${['R1','R2','決賽'][i]}</span>`).join('')+'</span>';
+  $('top').innerHTML=`<span><b>染紋競技</b></span><span>${{quest:'委託大廳',infiltrate:'夜間潛入',build:'染紋構築',battle:'第'+(run.round+1)+'/3輪',clear:'奪冠',end:'落敗'}[run.phase]}</span><span>行動點 ${s.ap}</span><span>回合 ${s.turn}</span><span>碎片 ${run.fragments}</span><span>染紋 ${run.dyes.length}</span><span>線索 ${run.clues.length}/3</span><span>seed ${seed}</span>`;
+  let h=`<div class="msg">${bracket}${run.msg}</div>`;
+  if(run.phase==='quest')h+='<div class="row">'+QUESTS.map(q=>`<button data-run="quest:${q.id}">${q.name}<br><small>${q.text}</small></button>`).join('')+'</div>';
+  else if(run.phase==='infiltrate')h+='<div class="row">'+CLUES.map(c=>`<button data-run="clue:${c.id}" ${run.clues.includes(c.id)||run.clueLeft<=0?'disabled':''}>${c.name}<br><small>${c.text}</small></button>`).join('')+'</div><div class="row"><button class="hot" data-run="tobuild">進構築 →</button></div>';
+  else if(run.phase==='build')h+='<div class="row">'+run.pendingDye.map(id=>{const d=DYES.find(x=>x.id===id);return `<button data-run="dye:${id}">🎨 ${d.name}<br><small>${d.slot}槽：${d.text}</small></button>`;}).join('')+'</div>';
+  else if(run.phase==='battle'&&run.round===2&&!run.spotBroken)h+=`<div class="row"><button class="hot" data-run="breakspot" ${s.ap<4?'disabled':''}>💥 破聚光燈（4 行動點）</button></div>`;
+  else if(run.phase==='clear')h+='<div>🏆 奪冠！真身揭穿，圖鑑解鎖。</div><div class="row"><button data-run="restart">結算回委託大廳</button></div>';
+  else if(run.phase==='end')h+='<div class="row"><button data-run="restart">回委託大廳重接任務</button></div>';
+  $('run').innerHTML=h;document.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>runAction(b.dataset.run));
+  const battle=run.phase==='battle';
+  $('tut').innerHTML=battle&&tut<TUT.length?TUT[tut]+' <button id="tutnext">下一步</button> <button id="tutskip">跳過教學</button>':'';
+  if(battle&&tut<TUT.length){$('tutnext').onclick=()=>{tut++;render();};$('tutskip').onclick=()=>{tut=99;render();};}
+  $('aug').innerHTML=s.pendingAugment&&battle?'<b>三選一強化</b><div class="row">'+s.pendingAugment.map(id=>{const a=C.AUGMENTS.find(x=>x.id===id);return `<button class="hot" data-aug="${id}">${a.name}<br><small>${a.text}</small></button>`;}).join('')+'</div>':'';
   document.querySelectorAll('[data-aug]').forEach(b=>b.onclick=()=>act({type:'augment',id:b.dataset.aug}));
-  $('hud').innerHTML=`<span>seed ${s.seed}</span><span>回合 ${s.turn}</span><span>行動點 ${s.ap}</span><span>${s.status==='won'?'🏆 破局':s.status==='lost'?'✖ 被讀穿':'進行中'}</span>`;
-  const its=C.intents(s), intentMap={};
-  its.forEach((it,i)=>{if(s.enemies[i].revealed)intentMap[it.x+','+it.y]='→'+(i+1);});
-  let html='';
-  for(let y=0;y<C.H;y++)for(let x=0;x<C.W;x++){
-    const p=pieceAt(x,y);
-    let cls='cell'+(y===0?' goal':'')+(run.spot.some(p=>p[0]===x&&p[1]===y)?' spot':'');
-    if(sel&&p&&p.id===sel)cls+=' sel';
-    if(sel){const me=sel==='client'?s.client:s.guards[Number(sel[1])];
-      if(me&&Math.abs(x-me.x)+Math.abs(y-me.y)===1&&!p)cls+=' move';}
-    html+=`<div class="${cls}" data-x="${x}" data-y="${y}">${intentMap[x+','+y]?`<span class="intent">${intentMap[x+','+y]}</span>`:''}${p?p.icon:''}<span class="tag">${p?p.tag:''}</span></div>`;
-  }
-  $('board').innerHTML=html;
-  document.querySelectorAll('.cell').forEach(el=>el.onclick=()=>tap(+el.dataset.x,+el.dataset.y));
-  $('intel').innerHTML=s.enemies.map((e,i)=>{
-    const h=C.HABITS[e.habit];
-    return `<div class="card">♟ 老手${i+1}：${e.revealed?`習慣「${h.name}」— ${h.text} 下一步→(${its[i].x},${its[i].y})`:'習慣未揭露'}
-    ${e.revealed?'':`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}</div>`;
-  }).join('')+`<div class="card">🏮 莊家子不攻擊；怪物子與其相鄰時情報免費。情報即步數：買越多，能走的步越少。</div>`;
+  const its=C.intents(s);
+  $('intel').innerHTML=battle?s.enemies.map((e,i)=>{const hb=C.HABITS[e.habit];
+    return `<div>♟ 老手${i+1}：${e.revealed?`「${hb.name}」${hb.text} 下一步→紅圈(${its[i].x},${its[i].y})`:'習慣未揭露 '+`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}</div>`;}).join('')+'<div class="muted">點 3D 場上委託人（金）或怪物子（藍）→點亮綠格移動；選怪物子再點相鄰老手（紅）＝牽制。護送委託人到最遠綠列。</div>':'';
   document.querySelectorAll('[data-intel]').forEach(b=>b.onclick=()=>act({type:'intel',enemy:+b.dataset.intel}));
-  $('log').textContent=s.log.slice(-4).join('\n');
-  $('wait').disabled=s.status!=='playing';
+  $('actions').style.display=battle?'flex':'none';$('wait').disabled=s.status!=='playing';
+  $('log').textContent=battle?s.log.slice(-3).join('　'):'';
+  sync3d();
 }
 function act(a){if(run.phase!=='battle')return;const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;
   if(s.status==='won'){run.fragments+=[2,3,0][run.round];
     if(run.round>=2){run.phase='clear';run.msg='🏆 決賽勝利，真身揭穿！';}
     else{run.round++;run.phase='build';run.pendingDye=dyeChoices();run.msg='🏆 第'+run.round+'輪勝利，碎片+'+[2,3,0][run.round-1]+'。染紋三選一進下一輪。';}}
   else if(s.status==='lost'){run.phase='end';run.fragments=0;run.msg='✖ 競技落敗，碎片清零。回委託大廳重接。';}}render();}
+
 function tap(x,y){
-  if(run.phase!=='battle'||s.status!=='playing')return;
+  if(run.phase!=='battle'||s.status!=='playing'||s.pendingAugment)return;
   const p=pieceAt(x,y);
-  if(sel&&p&&p.id[0]==='e'){ // 牽制
-    act({type:'pin',guard:Number(sel[1]),enemy:Number(p.id[1])});return;
-  }
+  if(sel&&sel[0]==='g'&&p&&p.id[0]==='e'){act({type:'pin',guard:Number(sel[1]),enemy:Number(p.id[1])});return;}
   if(p&&(p.id==='client'||p.id[0]==='g')){sel=p.id;render();return;}
   if(sel)act({type:'move',piece:sel,x,y});
 }
