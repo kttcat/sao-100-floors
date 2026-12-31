@@ -1,0 +1,54 @@
+const C = require('./chess.js');
+let fail = 0;
+const ok = (cond, msg) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + msg); if (!cond) fail++; };
+
+// 1. 同 seed 重跑 10 次結果一致 (deterministic, 無隱藏隨機)
+for (const seed of [1, 7, 42, 20261231]) {
+  const runs = [];
+  for (let i = 0; i < 10; i++) {
+    let s = C.newGame(seed);
+    const path = C.solve(seed) || [];
+    for (const a of path) s = C.applyAction(s, a).state;
+    runs.push(JSON.stringify(s));
+  }
+  ok(runs.every(r => r === runs[0]), `seed ${seed} x10 identical, final=${JSON.parse(runs[0]).status}`);
+}
+// 2. 不買情報可通關 (BFS, AP=16) — seeds 1..30
+let solved = 0; const lens = [];
+for (let seed = 1; seed <= 30; seed++) {
+  const p = C.solve(seed);
+  if (p) { solved++; lens.push(p.length); }
+}
+console.log(`solvable without intel: ${solved}/30, solution lengths ${Math.min(...lens)}-${Math.max(...lens)}`);
+ok(solved >= 27, 'at least 27/30 seeds solvable without intel');
+// 3. 買滿情報: intent 預測 == 實際行動 (wait 一回合後老手落點)
+{
+  let s = C.newGame(7);
+  for (let i = 0; i < 3; i++) s = C.applyAction(s, { type: 'intel', enemy: i }).state;
+  ok(s.ap === C.AP_MAX - 3, 'intel costs AP (情報即步數): ap=' + s.ap);
+  let allMatch = true;
+  for (let t = 0; t < 5 && s.status === 'playing'; t++) {
+    const predicted = C.intents(s);
+    const before = s.enemies.map(e => ({ pinned: e.pinned }));
+    s = C.applyAction(s, { type: 'wait' }).state;
+    s.enemies.forEach((e, i) => {
+      // pinned 敵人不動; 其餘應落在預測格 (除非前一位老手移動改變阻擋, 記錄之)
+      if (!before[i].pinned && (e.x !== predicted[i].x || e.y !== predicted[i].y)) allMatch = false;
+    });
+  }
+  ok(allMatch, 'full-intel intent prediction matches actual enemy moves (wait line)');
+}
+// 4. 情報買滿仍可通關 (AP 16-3=13)
+{
+  let n = 0;
+  for (let seed = 1; seed <= 30; seed++) if (C.solve(seed, C.AP_MAX - 3)) n++;
+  console.log(`solvable after buying all intel (AP 13): ${n}/30`);
+  ok(n >= 20, 'buying all intel does not make game unwinnable (>=20/30)');
+}
+// 5. 非法行動拒絕
+{
+  const s = C.newGame(1);
+  ok(!C.applyAction(s, { type: 'move', piece: 'client', x: 0, y: 0 }).ok, 'illegal move rejected');
+  ok(!C.applyAction(s, { type: 'intel', enemy: 99 }).ok, 'bad intel target rejected');
+}
+process.exit(fail ? 1 : 0);

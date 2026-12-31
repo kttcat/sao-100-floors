@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>F007 情報棋局原型</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#14161a;color:#e8e6df;display:flex;justify-content:center}
+main{width:min(430px,100vw);padding:12px;box-sizing:border-box}
+h1{font-size:18px;margin:4px 0} .sub{font-size:13px;color:#a9a698;margin-bottom:8px}
+#hud{display:flex;gap:8px;font-size:14px;margin:8px 0;flex-wrap:wrap}
+#hud span{background:#22252c;border:1px solid #3a3e47;border-radius:8px;padding:4px 10px}
+#board{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.cell{aspect-ratio:1;background:#22252c;border:1px solid #3a3e47;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;cursor:pointer;position:relative}
+.cell.goal{background:#2c3a2e}.cell.sel{outline:2px solid #d8b45a}.cell.move{outline:2px dashed #7fb069}
+.cell .tag{font-size:10px;color:#a9a698}.cell .intent{position:absolute;top:2px;right:4px;font-size:11px;color:#e07a5f}
+button{background:#2c3038;color:#e8e6df;border:1px solid #4a4f5a;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
+button:disabled{opacity:.45}
+#intel{display:grid;gap:6px;margin:10px 0}.card{background:#1d2026;border:1px solid #3a3e47;border-radius:8px;padding:8px;font-size:13px}
+#log{font-size:13px;color:#a9a698;min-height:54px;white-space:pre-line}
+.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+</style></head><body><main>
+<h1>情報棋局（原型）</h1>
+<div class="sub">表面賭城，實際棋局。護送委託人🧳到對岸（綠列）。老手按習慣行動、可預測；買情報耗行動點。點選棋子→點相鄰格移動；怪物子相鄰老手可牽制。</div>
+<div id="hud"></div>
+<div id="board"></div>
+<div class="row">
+<button id="wait">等待一回合</button>
+<button id="restart">重開（同 seed）</button>
+<button id="newseed">新局（重排）</button>
+</div>
+<div id="intel"></div>
+<div id="log"></div>
+</main>
+<script src="chess.js"></script>
+<script>
+const C=window.ChessIntel;
+let seed=Number(new URLSearchParams(location.search).get('seed'))||20261231;
+let s=C.newGame(seed), sel=null;
+const $=id=>document.getElementById(id);
+function pieceAt(x,y){
+  if(s.client.x===x&&s.client.y===y)return{icon:'🧳',tag:'委託人',id:'client'};
+  for(let i=0;i<2;i++){const g=s.guards[i];if(g.alive&&g.x===x&&g.y===y)return{icon:'🐺',tag:'怪物子',id:'g'+i};}
+  for(let i=0;i<3;i++){const e=s.enemies[i];if(e.x===x&&e.y===y)return{icon:'♟',tag:'老手'+(i+1)+(e.pinned?'·牽制'+e.pinned:''),id:'e'+i};}
+  if(s.dealer.x===x&&s.dealer.y===y)return{icon:'🏮',tag:'莊家',id:'dealer'};
+  return null;
+}
+function render(){
+  $('hud').innerHTML=`<span>seed ${s.seed}</span><span>回合 ${s.turn}</span><span>行動點 ${s.ap}</span><span>${s.status==='won'?'🏆 破局':s.status==='lost'?'✖ 被讀穿':'進行中'}</span>`;
+  const its=C.intents(s), intentMap={};
+  its.forEach((it,i)=>{if(s.enemies[i].revealed)intentMap[it.x+','+it.y]='→'+(i+1);});
+  let html='';
+  for(let y=0;y<C.H;y++)for(let x=0;x<C.W;x++){
+    const p=pieceAt(x,y);
+    let cls='cell'+(y===0?' goal':'');
+    if(sel&&p&&p.id===sel)cls+=' sel';
+    if(sel){const me=sel==='client'?s.client:s.guards[Number(sel[1])];
+      if(me&&Math.abs(x-me.x)+Math.abs(y-me.y)===1&&!p)cls+=' move';}
+    html+=`<div class="${cls}" data-x="${x}" data-y="${y}">${intentMap[x+','+y]?`<span class="intent">${intentMap[x+','+y]}</span>`:''}${p?p.icon:''}<span class="tag">${p?p.tag:''}</span></div>`;
+  }
+  $('board').innerHTML=html;
+  document.querySelectorAll('.cell').forEach(el=>el.onclick=()=>tap(+el.dataset.x,+el.dataset.y));
+  $('intel').innerHTML=s.enemies.map((e,i)=>{
+    const h=C.HABITS[e.habit];
+    return `<div class="card">♟ 老手${i+1}：${e.revealed?`習慣「${h.name}」— ${h.text} 下一步→(${its[i].x},${its[i].y})`:'習慣未揭露'}
+    ${e.revealed?'':`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}</div>`;
+  }).join('')+`<div class="card">🏮 莊家子不攻擊；怪物子與其相鄰時情報免費。情報即步數：買越多，能走的步越少。</div>`;
+  document.querySelectorAll('[data-intel]').forEach(b=>b.onclick=()=>act({type:'intel',enemy:+b.dataset.intel}));
+  $('log').textContent=s.log.slice(-4).join('\n');
+  $('wait').disabled=s.status!=='playing';
+}
+function act(a){const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;}render();}
+function tap(x,y){
+  if(s.status!=='playing')return;
+  const p=pieceAt(x,y);
+  if(sel&&p&&p.id[0]==='e'){ // 牽制
+    act({type:'pin',guard:Number(sel[1]),enemy:Number(p.id[1])});return;
+  }
+  if(p&&(p.id==='client'||p.id[0]==='g')){sel=p.id;render();return;}
+  if(sel)act({type:'move',piece:sel,x,y});
+}
+$('wait').onclick=()=>act({type:'wait'});
+$('restart').onclick=()=>{s=C.newGame(seed);sel=null;render();};
+$('newseed').onclick=()=>{seed=(seed*1103515245+12345)%2147483648;s=C.newGame(seed);sel=null;render();};
+render();
+</script></body></html>
