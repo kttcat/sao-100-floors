@@ -1,7 +1,6 @@
 // 第五階段美術：各區重點場景（廣場花圃與雕紋台階、街道路緣與花籬、石廳、石窟入口峽谷、霧林道、光束）。
 // 依 art-target 各板的 P0／P1 清單；共用 dress.js 的環境套件與材質。
 import * as T from '../floor-041/three.module.min.js';
-import { SPOTS } from './quest.js';
 import { NODES, ROUTE, heightAt, rng, routeDist, nearestNode, caveDist } from './data.js';
 import { mergeGeometries } from '../floor-010/vendor/utils/BufferGeometryUtils.js';
 import { Instancer, nearSpot, mergeGeos, worldMaterial } from './dress.js';
@@ -18,6 +17,13 @@ function canvasTex(w, h, draw, srgb = true) {
   draw(c.getContext('2d'), w, h);
   const t = new T.CanvasTexture(c); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
   return t;
+}
+
+// 只有白色線條的畫布：顏色全白，存「有沒有畫到」與透明度兩個通道就夠，是四個通道的一半
+function whiteOnly(t) {
+  const { width, height } = t.image, px = t.image.getContext('2d').getImageData(0, 0, width, height).data, data = new Uint8Array(width * height * 2);
+  for (let i = 0; i < width * height; i++) { data[i * 2] = px[i * 4]; data[i * 2 + 1] = px[i * 4 + 3]; }
+  return Object.assign(new T.DataTexture(data, width, height, T.RGFormat), { flipY: true, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: t.anisotropy, needsUpdate: true });
 }
 
 // 合併花卡：pts 為 [x, y, name, scale]
@@ -110,6 +116,7 @@ export function buildPlazaDress(scene, env, lowSpec) {
     jg.push(g.toNonIndexed());
   }
   const jm = new T.Mesh(mergeGeos(jg), new T.MeshBasicMaterial({ map: joints, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  joints.image = joints.image.getContext('2d').getImageData(0, 0, 1024, 1024); // 走遠會放掉（rest.js）；直接從畫布讀回來會停頓
   jm.name = 'plaza-joints'; jm.renderOrder = 1;
   const sh = new T.Mesh(new T.RingGeometry(23.5, 26, 72).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: canvasTex(256, 8, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(20,30,10,0.28)'); g.addColorStop(1, 'rgba(20,30,10,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }), transparent: true, depthWrite: false }));
   { const p = sh.geometry.attributes.position, uv = sh.geometry.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (Math.hypot(p.getX(i), p.getZ(i)) - 23.5) / 2.5, 0.5); }
@@ -263,7 +270,7 @@ export function buildHallDress(scene, env, lowSpec, collider) {
     for (let i = 0; i < 96; i++) { const a = (i / 96) * 6.283; x.lineWidth = i % 4 ? 2 : 4; x.beginPath(); x.moveTo(Math.cos(a) * 470, Math.sin(a) * 470); x.lineTo(Math.cos(a) * (i % 4 ? 452 : 430), Math.sin(a) * (i % 4 ? 452 : 430)); x.stroke(); }
     for (let i = 0; i < 72; i++) { const a = (i / 72) * 6.283, r = i % 6 ? 302 : 284; x.lineWidth = i % 6 ? 2 : 4; x.beginPath(); x.moveTo(Math.cos(a) * 316, Math.sin(a) * 316); x.lineTo(Math.cos(a) * r, Math.sin(a) * r); x.stroke(); }
   }, false);
-  const ring = new T.Mesh(hallDisc(22), onFloor(new T.MeshBasicMaterial({ map: glyph, color: new T.Color('#3fe6ff').multiplyScalar(2.2), transparent: true, opacity: 0.75, blending: T.AdditiveBlending, toneMapped: false })));
+  const ring = new T.Mesh(hallDisc(22), onFloor(new T.MeshBasicMaterial({ map: whiteOnly(glyph), color: new T.Color('#3fe6ff').multiplyScalar(2.2), transparent: true, opacity: 0.75, blending: T.AdditiveBlending, toneMapped: false })));
   // 外圈兩階低台（向外下降）與金色嵌環
   const tk = new Kit();
   tk.add(new T.CylinderGeometry(33.6, 33.6, 0.5, 72), '#d9d4c8', h9.x, hh + 0.15, -h9.y);
@@ -275,6 +282,7 @@ export function buildHallDress(scene, env, lowSpec, collider) {
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; gk.add(new T.PlaneGeometry(0.08, 13).rotateX(-Math.PI / 2).rotateY(-a + Math.PI / 2), '#7d6c48', h9.x + Math.cos(a) * 23.7, hh + 0.43, -(h9.y + Math.sin(a) * 23.7)); }
   const inlay = gk.mesh(new T.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: '#c8b890', emissive: '#000000', polygonOffset: true, polygonOffsetFactor: -2 }));
   inlay.name = 'hall-inlay'; scene.add(tiers, inlay); out.push(tiers, inlay);
+  ring.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vMapUv).rrrg;'); };
   ring.position.set(h9.x, hh, -h9.y); ring.name = 'hall-glyph'; ring.renderOrder = 2;
   { const st = canvasTex(128, 128, (x, w, h) => { const g = x.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, '#1c1c1c'); g.addColorStop(0.5, '#3a3a3a'); g.addColorStop(0.68, '#8f8f8f'); g.addColorStop(0.86, '#ffffff'); x.fillStyle = g; x.fillRect(0, 0, w, h); }); // R19：盤身陰影改乘法混合（光照後壓暗），衰減收緊在身下，站到牠身邊的主角背後不再是全黑
     const sh = new T.Mesh(new T.CircleGeometry(12, 40).rotateX(-Math.PI / 2), onFloor(new T.MeshBasicMaterial({ map: st, transparent: true, blending: T.MultiplyBlending, premultipliedAlpha: true, fog: false }))); sh.position.set(h9.x + 1.5, hh + HALL.inner + LIFT, -(h9.y - 3)); sh.renderOrder = 3; sh.name = 'hall-coil-shadow'; scene.add(sh); out.push(sh); }
@@ -451,16 +459,6 @@ export function buildShroudDress(scene, trees, env, lowSpec) {
     const pud = new T.Mesh(mergeGeos(gs), new T.MeshPhongMaterial({ color: '#2c3a48', shininess: 140, specular: '#c8d8e8', transparent: true, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -4 }));
     pud.name = 'puddles'; scene.add(pud); out.push(pud);
   }
-  // 藍色風鈴草叢：林地與路旁成簇
-  const pts = [];
-  for (let c = 0; c < (lowSpec ? 30 : 70); c++) {
-    const a = r() * 6.28, d = 10 + r() * 130, cx = sh.x + Math.cos(a) * d, cy = sh.y + Math.sin(a) * d;
-    if (routeDist(cx, cy) < 3) continue;
-    for (let i = 0; i < 6; i++) pts.push([cx + (r() - 0.5) * 3, cy + (r() - 0.5) * 3, 'card_bellflower', 2.9 + r() * 1.1]);
-  }
-  const blue = new T.Mesh(cardPatch(env, pts, env.mats.card).geometry, env.mats.card.clone());
-  blue.material.color.set('#8fa8d8'); blue.material.emissive = new T.Color('#2c5cff'); blue.material.emissiveIntensity = 0.3; // R17：風鈴花降飽和、少發光，融入霧林
-  blue.name = 'shroud-bluebells'; scene.add(blue); out.push(blue);
   // 界樁：木樁＋白環＋尖頂，沿路兩側（合併一次繪製）
   const pk = new Kit();
   for (let i = 6; i < 22; i += 2) {
@@ -484,20 +482,6 @@ export function buildShroudDress(scene, trees, env, lowSpec) {
 
 // ── 豐饒林道：落葉（地面小卡片，一次繪製） ──
 // 粗網格地形的實際表面高度（與 nature.js 三角化相同：a-b-d、b-e-d），落葉等貼地小片需貼這個而非 heightAt
-/** 湖畔任務要看的藍花：草坡上直立的三株，和坡頂斜向水面的一株（和霧林道同一種風鈴花） */
-export function buildLakeBells(scene, env) {
-  const { flowers: a, slope: b } = SPOTS, gs = [];
-  const put = (x, y, sc, lean) => {
-    const g = cardPatch(env, [[0, 0, 'card_bellflower', sc]], env.mats.card, 0).geometry;
-    gs.push(g.applyMatrix4(new T.Matrix4().makeTranslation(x, heightAt(x, y), -y).multiply(new T.Matrix4().makeRotationZ(-lean))));
-  };
-  for (const [dx, dy] of [[-1.5, 1.2], [0.2, 2.2], [1.7, 1]]) for (let i = 0; i < 2; i++) put(a.x + dx + i * 0.15, a.y + dy, 3 + i * 0.3, 0);
-  for (let i = 0; i < 3; i++) put(b.x + 0.5 + i * 0.2, b.y + 1 + i * 0.15, 4.2, 0.6 + i * 0.12);
-  const m = new T.Mesh(mergeGeos(gs), env.mats.card.clone()); m.name = 'lake-bells'; m.receiveShadow = true;
-  m.material.color.set('#8fa8d8'); m.material.emissive = new T.Color('#2c5cff'); m.material.emissiveIntensity = 0.3; // 顏色同霧林道的風鈴花
-  scene.add(m); return [m];
-}
-
 export function meshH(terrain, x, y) {
   const st = terrain.userData.step, [ox, oy] = terrain.userData.origin;
   const i = Math.floor((x - ox) / st), j = Math.floor((y - oy) / st), u = (x - ox) / st - i, v = (y - oy) / st - j;
