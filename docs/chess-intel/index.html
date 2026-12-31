@@ -17,12 +17,33 @@ button:disabled{opacity:.45}
 #intel{display:grid;gap:6px;margin:10px 0}.card{background:#1d2026;border:1px solid #3a3e47;border-radius:8px;padding:8px;font-size:13px}
 #log{font-size:13px;color:#a9a698;min-height:54px;white-space:pre-line}
 .row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+#augment:empty,#tutorial:empty{display:none}
+/* 桌面寬版：棋盤左、情報欄右；手機直向維持單欄 */
+@media (min-width:900px){
+  main{width:min(1100px,100vw);padding:24px 28px;display:grid;column-gap:28px;row-gap:10px;align-items:start;justify-content:center;
+    grid-template-columns:minmax(0,620px) 380px;
+    grid-template-areas:"title title" "sub sub" "board tutorial" "board hud" "board augment" "board intel" "board actions" "board log";}
+  h1{grid-area:title;font-size:28px}
+  .sub{grid-area:sub;font-size:15px;max-width:820px}
+  #board{grid-area:board;gap:8px}
+  .cell{font-size:40px;border-radius:12px}
+  .cell .tag{font-size:13px}
+  .cell .intent{font-size:14px;top:6px;right:8px}
+  #tutorial{grid-area:tutorial}
+  #hud{grid-area:hud;margin:0}
+  #augment{grid-area:augment}
+  #intel{grid-area:intel;margin:0}
+  #actions{grid-area:actions;margin:0}
+  #log{grid-area:log}
+  .card{font-size:14px;padding:12px}
+  button{padding:10px 16px}
+}
 </style></head><body><main>
 <h1>情報棋局（原型）</h1>
 <div class="sub">表面賭城，實際棋局。護送委託人🧳到對岸（綠列）。老手按習慣行動、可預測；買情報耗行動點。點選棋子→點相鄰格移動；怪物子相鄰老手可牽制。</div>
 <div id="tutorial" class="card"></div><div id="hud"></div><div id="augment"></div>
 <div id="board"></div>
-<div class="row">
+<div class="row" id="actions">
 <button id="wait">等待一回合</button>
 <button id="restart">重開（同 seed）</button>
 <button id="newseed">新局（重排）</button>
