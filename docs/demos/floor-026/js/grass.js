@@ -5,7 +5,7 @@ import { blow } from '../../floor-001/vegetation/wind.js';
 import { CELL, NEAR, grid, hash, groundAt } from './land.js';
 import { landUniforms, toneGLSL, pitGLSL, PATH_REACH } from './ground.js';
 
-const shared = { uWalker: { value: new THREE.Vector3(0, -999, 0) }, uAmbient: { value: new THREE.Color() } };
+const shared = { uWalker: { value: new THREE.Vector3(0, -999, 0) }, uLies: { value: new THREE.Vector4() }, uAmbient: { value: new THREE.Color() } };
 
 function clump(blades, fine, spread, wide, foot) {
   const position = [], normal = [], index = [];
@@ -38,7 +38,7 @@ function material(kind) {
     Object.assign(shader.uniforms, landUniforms, shared, mat.userData.own);
     shader.vertexShader = /* glsl */ `
       attribute vec4 seat;
-      uniform float uSpan; uniform vec4 uBand; uniform vec2 uGrow; uniform vec2 uMiddle; uniform vec3 uWalker;
+      uniform float uSpan; uniform vec4 uBand; uniform vec2 uGrow; uniform vec2 uMiddle; uniform vec3 uWalker; uniform vec4 uLies;
       uniform highp sampler2D uHeight; uniform sampler2D uMask;
       varying vec2 vHead; varying float vBlade; varying vec3 vRoot; varying vec3 vHue; varying float vShade;
       uniform vec4 uPitNear[2],uPitNearMore[2];
@@ -94,6 +94,10 @@ function material(kind) {
         transformed.xz+=windWay*(gustAt(root)*.42-.05)*reach+vec2(sin(windClock*3.1+seat.z*40.),cos(windClock*2.6+seat.w*40.))*.05*reach;
         vec2 aside=root-uWalker.xz;float gap=length(aside),press=(1.-smoothstep(.2,.95,gap))*step(abs(uWalker.y-y),1.5);
         transformed.xz+=aside/max(gap,.01)*press*reach*.9;transformed.y*=1.-.5*press;
+        if(uLies.w>0.){ // where the dog lies, it is pressed flat
+          vec2 d=root-uLies.xy;d=vec2(d.x*cos(uLies.z)-d.y*sin(uLies.z),d.x*sin(uLies.z)+d.y*cos(uLies.z));float flat_=(1.-smoothstep(.55,1.25,length((d-vec2(0.,.06))/vec2(.40,.66))))*uLies.w;
+          transformed.xz+=(root-uLies.xy)/max(length(root-uLies.xy),.05)*flat_*reach*.6;transformed.y*=1.-.86*flat_;
+        }
         transformed+=vec3(root.x,y,root.y);
         ${kind === 'flower' ? `if(uv.x<2.){vec3 face=normalize(objectNormal),one=normalize(cross(face,vec3(.31,0.,.95))),two=cross(face,one);
           transformed+=(one*uv.x+two*uv.y)*open*(.040+.026*seat.z)*(1.+.045*away);}` : ''}
@@ -178,8 +182,9 @@ export function createGrass(scene, quality = 1) {
   const ahead = new THREE.Vector3(), view = new THREE.Frustum(), both = new THREE.Matrix4();
   return {
     layers,
-    update(camera, player, light) {
-      shared.uWalker.value.copy(player);
+    /** dog: where Burr is; he flattens the grass when he lies down. */
+    update(camera, player, light, dog) {
+      shared.uWalker.value.copy(player); if (dog) shared.uLies.value.set(dog.x, dog.z, dog.facing, dog.lying);
       // Three gives plain leaf materials no light from the sky picture, so it is added here.
       shared.uAmbient.value.copy(light.hemiSky).multiplyScalar(light.hemiIntensity * .85);
       camera.getWorldDirection(ahead); ahead.y = 0; ahead.normalize();

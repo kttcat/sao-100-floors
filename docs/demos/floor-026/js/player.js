@@ -4,9 +4,11 @@ import { createFollowCamera } from '../../../shared/camera/follow-camera.js';
 import { groundAt, pits, clamp, mix, smooth } from './land.js';
 import { START, WALK_LIMIT } from './map.js';
 import { createStick } from './touch.js';
+import { createHold } from './hold.js';
 
 const TALL = 1.52, EYES = 1.05, VIEW = 52; // how high the camera looks from, standing and sitting
 const LEAN = -.15, SINK = .075; // the sitting pose, leaned back until it rests on the bark
+const HEAVES = [[.95, 2.15, .85], [2.45, 3.95, 1]], LETS_GO = 4.15; // pulling Burr: seconds from, to, and how hard; and when you give up
 export const WALK = 2.1, RUN = 5.2; // metres a second. The town is 8 minutes from the tree on foot.
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run' };
 const typing = e => [e.target, document.activeElement].some(n => n && (/^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName) || n.isContentEditable));
@@ -20,6 +22,7 @@ export function createPlayer({ canvas, camera, solid, tall = [], still = { match
     return Infinity;
   };
   let drop = null, dazed = 0, climb = null, hole = null; // falling, getting your breath back, climbing out, and the hole you are in
+  let tug = null, hold = null; // pulling Burr by the ruff, and what moves your arms while you do
   const follow = createFollowCamera({ distance: zoom, height: TALL, follow: 14, cast, capsules: tall });
   const stick = createStick(canvas), stop = () => { held.clear(); stick.still(); drag = null; canvas.classList.remove('dragging'); };
   const listen = [
@@ -28,7 +31,7 @@ export function createPlayer({ canvas, camera, solid, tall = [], still = { match
     [window, 'blur', stop],
     [document, 'visibilitychange', () => document.hidden && stop()],
     [canvas, 'pointerdown', e => { if (!on || e.button > 0 || e.ctrlKey) return; if (!rest && !climb && stick.down(e)) { canvas.setPointerCapture(e.pointerId); canvas.focus({ preventScroll: true }); return; } if (drag) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging'); canvas.focus({ preventScroll: true }); }],
-    [canvas, 'pointermove', e => { if (stick.move(e)) return; if (!drag || drag.id !== e.pointerId) return; if (e.pointerType === 'mouse' && !e.buttons) { drag = null; canvas.classList.remove('dragging'); return; } yaw -= (e.clientX - drag.x) * .0045; pitch = clamp(pitch + (e.clientY - drag.y) * .0035, rest ? -1.3 : -.42, 1.1); if (rest?.swing) { rest.swing = null; rest.eyes = true; } drag.x = e.clientX; drag.y = e.clientY; }],
+    [canvas, 'pointermove', e => { if (stick.move(e)) return; if (!drag || drag.id !== e.pointerId) return; if (e.pointerType === 'mouse' && !e.buttons) { drag = null; canvas.classList.remove('dragging'); return; } yaw -= (e.clientX - drag.x) * .0045; pitch = clamp(pitch + (e.clientY - drag.y) * .0035, rest ? -1.3 : -.42, 1.1); if (rest?.swing) { rest.swing = null; rest.eyes = true; } if (tug) tug.swing = null; drag.x = e.clientX; drag.y = e.clientY; }],
     [canvas, 'pointerup', e => { if (stick.up(e) || drag?.id !== e.pointerId) return; drag = null; canvas.classList.remove('dragging'); }],
     [canvas, 'pointercancel', e => { if (stick.up(e) || drag?.id !== e.pointerId) return; drag = null; canvas.classList.remove('dragging'); }],
     [canvas, 'wheel', e => { if (!on) return; e.preventDefault(); if (rest) { // sitting, the wheel steps back out of your own eyes, and in again
@@ -97,6 +100,35 @@ export function createPlayer({ canvas, camera, solid, tall = [], still = { match
     heading += Math.atan2(Math.sin(p.facing - heading), Math.cos(p.facing - heading)) * (1 - Math.exp(-dt * 7));
     if (climb.u >= 1) { climb = null; hole = null; at.y = groundAt(at.x, at.z); avatar?.setEmote(null, { fadeIn: .35 }); } speed = 0; pose(dt, time, false);
   }
+  // You go round to the front of him, kneel, take him by the ruff and lean back, twice. He doesn't move (stubborn.js).
+  const grips = { L: new THREE.Vector3(), R: new THREE.Vector3() }, neck = new THREE.Vector3(), nape = new THREE.Vector3();
+  const walksOff = () => [...held].some(k => k !== 'run') || stick.way.much > 0;
+  function giveUp() { if (tug.down) avatar?.setEmote(null, { fadeIn: .2 }); hold?.free(); tug = null; follow.setOptions({ height: TALL }); }
+  function pull(dt, time) {
+    if (tug.time - tug.path.seconds < .2 && walksOff()) { giveUp(); return this.update(dt, time); } // not holding him yet: you simply walk off
+    const { dog, place, path } = tug; tug.time += dt; const T = tug.time - path.seconds, near = path.seconds ? ease(tug.time / path.seconds) : 1, a = path.a + path.turn * near, r = mix(path.r, path.end, near), was = { x: at.x, z: at.z };
+    at.x = dog.x + r * Math.sin(a); at.z = dog.z + r * Math.cos(a); at.y = groundAt(at.x, at.z); const pace = Math.hypot(at.x - was.x, at.z - was.z) / Math.max(dt, .001), walks = T < 0 && pace > .3;
+    const aim = walks && path.long > .8 && near < .8 ? Math.atan2(at.x - was.x, at.z - was.z) : place.facing; heading += Math.atan2(Math.sin(aim - heading), Math.cos(aim - heading)) * (1 - Math.exp(-dt * 9));
+    if (T > 0 && !tug.down) { tug.down = true; avatar?.setEmote('KneelInspect', { fadeIn: .4 }); }
+    if (T > .2 && tug.end > T && walksOff()) tug.end = T; // walking off lets go of him
+    const after = T - tug.end; if (after > 0 && !tug.up) { tug.up = true; avatar?.setEmote(null, { fadeIn: .45 }); }
+    let strain = 0; for (const [on, off, hard] of HEAVES) strain = Math.max(strain, hard * smooth(T, on, on + .4) * (1 - smooth(T, off - .25, off))); tug.strain = after > 0 ? 0 : strain; tug.lean = mix(tug.lean, after > 0 ? 0 : strain, 1 - Math.exp(-dt * 14));
+    phase += (walks ? pace : 0) * dt * 2.4; body.position.copy(at); body.rotation.set(0, heading, 0);
+    hold?.free(); avatar?.update(dt, { speed: walks ? .16 + Math.min(pace, 2.1) * .12 : 0, walkPhase: phase, time, turnBank: 0, grounded: true });
+    const much = smooth(T, .25, .85) * (1 - smooth(after, 0, .4)); if (hold && much > 0) {
+      dog.where('neck', neck); dog.where('nape', nape); neck.lerp(nape, .62); const s = Math.sin(dog.facing), c = Math.cos(dog.facing), shake = .004 * tug.lean * Math.sin(time * 37), give = .028 * tug.lean + shake; // his skin gives a little; he doesn't
+      for (const [k, g] of [[-1, grips.L], [1, grips.R]]) g.set(neck.x + c * .062 * k + s * give, neck.y, neck.z - s * .062 * k + c * give); hold.take(body, much, tug.lean + shake * 6, grips);
+    }
+    // The view comes round to the side, where you can see the two of you, unless you turn it yourself.
+    const e = still.matches ? (tug.time > .5 ? 1 : 0) : ease(tug.time / (tug.swing?.seconds ?? 1)), k = (still.matches ? e : ease((T + .25) / 1.1)) * (1 - ease(after / .75)), both = Math.max(2.5, 1.15 / (Math.tan(VIEW * Math.PI / 360) * camera.aspect));
+    const far = mix(zoom, both, k), high = mix(TALL, .55, k), x = mix(at.x, (at.x + dog.x) / 2, k), z = mix(at.z, (at.z + dog.z) / 2, k);
+    if (tug.swing) {
+      yaw = tug.swing.yaw + tug.swing.turn * e; let over = -1; for (let t = .6; t <= far; t += .5) over = Math.max(over, Math.atan2(groundAt(x + Math.sin(yaw) * t, z + Math.cos(yaw) * t) + .62 - at.y - high, t)); // high enough to clear the hillside on the way round
+      pitch = Math.max(mix(tug.swing.pitch, .17, e), Math.min(over, .8));
+    }
+    zoom = mix(zoom, want, 1 - Math.exp(-dt * 8)); follow.setOptions({ distance: far, height: high, follow: 14 }); follow.update({ x, y: at.y, z }, yaw, pitch, dt); follow.apply(camera, body); widen(dt, false); speed = 0;
+    if (after > .75) { hold?.free(); tug = null; }
+  }
   function pose(dt, time, air) {
     body.position.copy(at); body.rotation.set(0, heading, 0); avatar?.update(dt, { speed: 0, walkPhase: phase, time, turnBank: 0, grounded: true });
     zoom = mix(zoom, want, 1 - Math.exp(-dt * 8)); follow.setOptions({ distance: zoom, follow: air ? 26 : 14 }); follow.update(at, yaw, pitch, dt); follow.apply(camera, body); widen(dt, false);
@@ -106,12 +138,21 @@ export function createPlayer({ canvas, camera, solid, tall = [], still = { match
     /** Close enough to the root that leads out of this hole? */
     get canClimb() { if (!hole || drop || climb || dazed > .3) return false; const p = hole.climb(0); return Math.hypot(p.x - at.x, p.z - at.z) < 2.6; },
     climbOut() { if (!this.canClimb) return false; held.clear(); stick.still(); climb = { pit: hole, u: 0, time: 0, from: { x: at.x, y: at.y, z: at.z } }; avatar?.playAction('ClimbUp', { fadeIn: .4, loop: true, timeScale: .72 }); return true; },
+    /** Pull Burr. place: where you kneel, { x, z, facing }. */
+    pull(dog, place) {
+      if (tug || rest || climb || drop || hole || dazed > .25) return false; held.clear(); stick.still();
+      const seen = (x, z) => [Math.atan2(x - dog.x, z - dog.z), Math.hypot(x - dog.x, z - dog.z)], [a, r] = seen(at.x, at.z), [b, end] = seen(place.x, place.z), round = Math.atan2(Math.sin(b - a), Math.cos(b - a)), blocked = by => [.2, .4, .6, .8].some(k => solid.some(s => s !== dog && Math.hypot(dog.x + mix(r, end, k) * Math.sin(a + by * k) - s.x, dog.z + mix(r, end, k) * Math.cos(a + by * k) - s.z) < s.r + .3)), other = round - Math.sign(round || 1) * 2 * Math.PI, turn = Math.abs(round) > .5 && blocked(round) && !blocked(other) ? other : round, long = Math.hypot(turn * (r + end) / 2, end - r);
+      const turns = [1.22, -1.22].map(k => Math.atan2(Math.sin(dog.facing + k - yaw), Math.cos(dog.facing + k - yaw))), swings = Math.abs(turns[0]) < Math.abs(turns[1]) + 1.3 ? turns[0] : turns[1]; // rather to his left, where your knee doesn't hide his face
+      tug = { dog, place, path: { a, r, turn, end, long, seconds: long < .12 ? 0 : Math.max(.45, long / 1.7) }, time: 0, end: LETS_GO, strain: 0, lean: 0, swing: { yaw, pitch, turn: swings, seconds: 1.3 + .6 * Math.abs(swings) } }; return true;
+    },
+    /** How hard you are pulling him, 0 to 1; or -1 when you aren't holding him at all. */
+    get pulling() { return tug ? tug.strain : -1; }, letGo() { if (!tug) return; const since = tug.time - tug.path.seconds; if (since < .2) giveUp(); else tug.end = Math.min(tug.end, since); },
     body, at, follow, stop,
     get yaw() { return yaw; }, get speed() { return speed; }, get walked() { return walked; },
     look(y, p) { yaw = y; if (p !== undefined) pitch = p; },
-    place(x, z, facing) { if (rest || drop || climb) { rest = drop = climb = null; low = 0; body.rotation.set(0, heading, 0); avatar?.setEmote(null, { fadeIn: 0 }); follow.setOptions({ capsules: tall, height: TALL, minDistance: .35, wallGap: .25, probeRadius: .2 }); } hole = null; dazed = 0; at.set(x, groundAt(x, z), z); if (facing !== undefined) heading = facing; follow.reset(); },
+    place(x, z, facing) { if (rest || drop || climb || tug) { hold?.free(); rest = drop = climb = tug = null; low = 0; body.rotation.set(0, heading, 0); avatar?.setEmote(null, { fadeIn: 0 }); follow.setOptions({ capsules: tall, height: TALL, minDistance: .35, wallGap: .25, probeRadius: .2 }); } hole = null; dazed = 0; at.set(x, groundAt(x, z), z); if (facing !== undefined) heading = facing; follow.reset(); },
     enable(v) { on = v; if (!v) stop(); },
-    wear(a) { avatar = a; body.add(a.group); a.group.traverse(o => { if (o.isMesh) o.castShadow = !!o.isSkinnedMesh; }); /* the sword is finely made, and its shadow would only fall on your own back */ },
+    wear(a) { avatar = a; hold = createHold(a); body.add(a.group); a.group.traverse(o => { if (o.isMesh) o.castShadow = !!o.isSkinnedMesh; }); /* the sword is finely made, and its shadow would only fall on your own back */ },
     get resting() { return rest && !rest.up ? rest.time : -1; }, // seconds since you sat down, or -1
     /** Sit down against the trunk at a spot from tree.seatNear. */
     sit(spot) {
@@ -131,6 +172,7 @@ export function createPlayer({ canvas, camera, solid, tall = [], still = { match
       if (rest) return settle(dt, time);
       if (climb) return scramble(dt, time);
       if (drop) return fall(dt, time);
+      if (tug) return pull.call(this, dt, time);
       hole = inPit() ?? null; dazed = Math.max(0, dazed - dt);
       let x = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0), z = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
       const { way } = stick, running = held.has('run') || way.run, much = x || z ? 1 : way.much; if (!x && !z) { x = way.x; z = way.z; }

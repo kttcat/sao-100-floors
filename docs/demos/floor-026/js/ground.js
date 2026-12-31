@@ -1,4 +1,5 @@
-// The ground you see: near tiles fine enough to walk on, wider tiles out to the rim.
+// The ground you see: near tiles fine enough to walk on, wider tiles out to the rim. Farther off, one
+// wide tile stands in for four near ones, with the same points and slopes, so there are fewer to draw.
 import * as THREE from 'three';
 import { windClock, windGLSL } from '../../floor-001/vegetation/wind.js';
 import { CELL, NEAR, grid, shape, clamp, smooth, southPath, northPath, flockTrail, curve, inFloor, randomFrom } from './land.js';
@@ -7,7 +8,7 @@ import { FLOOR_RADIUS, PLACES, ROADS, GRANDPARENTS_FIELD, DARK_PATCHES } from '.
 const SIDE = 80, V = SIDE + 1;
 const FINE = [-600, 600, -600, 1000]; // left, right, north edge, south edge of the finest tiles
 const four = n => Array.from({ length: n }, () => new THREE.Vector4());
-export const landUniforms = { uPits: { value: four(5) }, uPitMore: { value: four(5) }, uPitNear: { value: four(2) }, uPitNearMore: { value: four(2) }, uMask: { value: null }, uUse: { value: null }, uHeight: { value: null }, uDrift: { value: 0 }, uLamps: { value: 0 }, windClock };
+export const landUniforms = { uPits: { value: four(5) }, uPitMore: { value: four(5) }, uPitNear: { value: four(2) }, uPitNearMore: { value: four(2) }, uClaws: { value: new THREE.Vector4() }, uMask: { value: null }, uUse: { value: null }, uHeight: { value: null }, uDrift: { value: 0 }, uLamps: { value: 0 }, windClock };
 
 // How worn each square metre is: footpath, flock trail, shade under stones, and grass length.
 const MASK = 1, mw = (NEAR.right - NEAR.left) / MASK + 1, mh = (NEAR.back - NEAR.front) / MASK + 1;
@@ -130,7 +131,7 @@ function groundMaterial() {
     shader.fragmentShader = `
       uniform sampler2D uMask,uUse;uniform float uLamps;
       varying float vDip;varying vec3 vLand;varying vec3 vUp;
-      uniform vec4 uPits[5],uPitMore[5];
+      uniform vec4 uPits[5],uPitMore[5],uClaws;
       ${windGLSL}${toneGLSL}${pitGLSL}
       // One small petal lying in most squares of a grid, each turned its own way.
       float petalsLying(vec2 q){
@@ -184,6 +185,12 @@ function groundMaterial() {
         landBump=path*stones;
         land*=1.-.62*worn.b;
         land=mix(mix(land,soil*.62,crumbs*.85),vec3(.016,.011,.007),torn);
+        if(uClaws.w>0.){ // where Burr dug his claws in: two scuffed spots, four furrows in each. x, z, the way he faced, how much
+          vec2 d=p-uClaws.xy;d=vec2(d.x*cos(uClaws.z)-d.y*sin(uClaws.z),d.x*sin(uClaws.z)+d.y*cos(uClaws.z));d.x=abs(d.x)-.070;
+          float bare=1.-smoothstep(.55,1.05,length((d-vec2(0.,.45))/vec2(.062,.125))+(turfNoise(p*38.)-.5)*.75),toe=d.x/.0165,ends=.50+.05*turfHash(vec2(floor(toe),7.));
+          float furrow=(1.-smoothstep(.17,.36,abs(fract(toe)-.5)))*step(abs(toe),2.)*smoothstep(.37,.40,d.y)*(1.-smoothstep(ends-.04,ends,d.y));
+          land=mix(land,soil*.85*(.6+.8*turfNoise(p*90.)),bare*.9*uClaws.w);land=mix(land,soil*.18,furrow*.9*uClaws.w);
+        }
         float rock=max(1.-smoothstep(.62,.80,vUp.y+.10*(fine-.5)),smoothstep(3080.,3260.,-p.y)*(1.-smoothstep(380.,620.,abs(p.x+600.))));
         land=mix(land,vec3(.255,.245,.235)*(.7+.6*fine),rock);
         land=mix(land,vec3(.030,.034,.020),use.b*.92);
@@ -225,18 +232,19 @@ const indexes = STRIDES.map(s => {
   return new THREE.BufferAttribute(new Uint16Array(list), 1);
 });
 const DIP = 20; // metres to each side when judging whether a spot is a hollow or a crest
-function tile(left, top, size) {
+const inGrid = (x, z) => x >= NEAR.left && x <= NEAR.right && z >= NEAR.front && z <= NEAR.back, high = (x, z) => inGrid(x, z) ? grid.height[((z - NEAR.front) / CELL) * grid.columns + (x - NEAR.left) / CELL] : shape(x, z);
+/** standsIn: it takes the place of finer tiles, so its slopes are measured as finely as theirs. */
+function tile(left, top, size, standsIn = false) {
   const step = size / SIDE, edge = DIP / step, W = V + 2 * edge, h = new Float32Array(W * W);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = left + (i - edge) * step, z = top + (j - edge) * step;
-    const measured = step === CELL && x >= NEAR.left && x <= NEAR.right && z >= NEAR.front && z <= NEAR.back;
-    h[j * W + i] = measured ? grid.height[((z - NEAR.front) / CELL) * grid.columns + (x - NEAR.left) / CELL] : shape(x, z);
+    h[j * W + i] = Number.isInteger(step / CELL) ? high(x, z) : shape(x, z);
   }
   const count = V * V + 4 * V, position = new Float32Array(count * 3), normal = new Float32Array(count * 3), dip = new Float32Array(count);
   const drop = step * 1.6 + 1, put = (k, i, j, lower) => {
-    const c = (j + edge) * W + i + edge, nx = h[c - 1] - h[c + 1], nz = h[c - W] - h[c + W], l = Math.hypot(nx, 2 * step, nz);
+    const c = (j + edge) * W + i + edge, x = left + i * step, z = top + j * step, a = standsIn ? CELL : step, nx = standsIn ? high(x - a, z) - high(x + a, z) : h[c - 1] - h[c + 1], nz = standsIn ? high(x, z - a) - high(x, z + a) : h[c - W] - h[c + W], l = Math.hypot(nx, 2 * a, nz);
     position.set([left + i * step, h[c] - lower, top + j * step], k * 3);
-    normal.set([nx / l, 2 * step / l, nz / l], k * 3);
+    normal.set([nx / l, 2 * a / l, nz / l], k * 3);
     dip[k] = clamp((h[c - edge] + h[c + edge] + h[c - edge * W] + h[c + edge * W] - 4 * h[c]) / 5, -1, 1);
   };
   for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) put(j * V + i, i, j, 0);
@@ -255,23 +263,22 @@ function tile(left, top, size) {
 
 export function createGround(scene) {
   wear(southPath, 0); wear(northPath, 0); wear(flockTrail, 1);
-  const tiles = [], material = groundMaterial();
+  const tiles = [], wide = [], material = groundMaterial();
+  const lay = (geometry, size, shaded = size === 200) => { const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = shaded; mesh.matrixAutoUpdate = false; mesh.name = 'Ground ' + size; scene.add(mesh); const t = { mesh, box: geometry.boundingBox, step: size / SIDE, level: 0 }; tiles.push(t); return t; };
   (function split(left, top, size) {
     const away = Math.max(FINE[0] - left - size, left - FINE[1], FINE[2] - top - size, top - FINE[3], 0 - 1e9);
     const wanted = away < 0 ? 200 : away < 1000 ? 800 : 1600;
     if (size > wanted) {
-      const s = size / 2;
-      for (const [a, b] of [[0, 0], [s, 0], [0, s], [s, s]]) split(left + a, top + b, s);
+      const s = size / 2, parts = [[0, 0], [s, 0], [0, s], [s, s]].map(([a, b]) => split(left + a, top + b, s));
+      if (s === 200) { const whole = lay(tile(left, top, size, true), size, true); whole.standsIn = true; whole.mesh.visible = false; wide.push({ whole, parts, near: true, from: 1 }); } // the shade of the tree is seen from far off, so it falls on these too
       return;
     }
     const cx = clamp(0, left, left + size), cz = clamp(0, top, top + size);
     if (!inFloor(cx, cz)) return;
-    const mesh = new THREE.Mesh(tile(left, top, size), material);
-    mesh.receiveShadow = size === 200; mesh.matrixAutoUpdate = false; mesh.name = 'Ground ' + size;
-    scene.add(mesh); tiles.push({ mesh, box: mesh.geometry.boundingBox, step: size / SIDE, level: 0 });
+    return lay(tile(left, top, size), size);
   })(-6400, -6400, 12800);
   return {
-    tiles, material,
+    tiles, wide, material,
     finish() { // after stones have added their shade
       const m = new THREE.DataTexture(mask, mw, mh, THREE.RGBAFormat);
       m.magFilter = THREE.LinearFilter; m.minFilter = THREE.LinearMipmapLinearFilter; m.generateMipmaps = true; m.anisotropy = 8; m.needsUpdate = true;
@@ -283,8 +290,10 @@ export function createGround(scene) {
     },
     update(camera, lit) {
       landUniforms.uLamps.value = lit.lamps;
+      const levelAt = (t, step) => { const wanted = t.box.distanceToPoint(camera.position) / (step * 38); return wanted < 1 ? 0 : wanted < 2.2 ? 1 : wanted < 5 ? 2 : 3; };
+      for (const w of wide) { const near = levelAt(w.whole, CELL) < w.from; if (near !== w.near) { w.near = near; w.whole.mesh.visible = !near; for (const t of w.parts) t.mesh.visible = near; } } // beyond 95 m the four near ones would skip every other point anyway
       for (const t of tiles) {
-        const d = t.box.distanceToPoint(camera.position), wanted = d / (t.step * 38), level = wanted < 1 ? 0 : wanted < 2.2 ? 1 : wanted < 5 ? 2 : 3;
+        if (!t.mesh.visible) continue; const level = t.standsIn ? levelAt(t, CELL) - 1 : levelAt(t, t.step);
         if (level !== t.level) { t.level = level; t.mesh.geometry.setIndex(indexes[level]); }
       }
     },

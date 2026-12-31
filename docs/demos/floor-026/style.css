@@ -32,8 +32,17 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .fingers, .touch .keys { display: none; }
 .touch .fingers { display: block; }
 .touch .act kbd { display: none; }
-#note, #building { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 40px); text-align: center; }
-#note { bottom: calc(var(--foot) + 104px); padding: 9px 18px; background: var(--plate); border-radius: 6px; font-size: 17px; }
+#words, #building { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 40px); text-align: center; }
+/* Notices and speech share one place above the buttons, one over the other, so neither covers the other. */
+#words { bottom: calc(var(--foot) + 104px); display: grid; justify-items: center; gap: 8px; }
+#note { padding: 9px 18px; background: var(--plate); border-radius: 6px; font-size: 17px; }
+/* Speech is darker than the other plates: it has to be read quickly, over snow-white cloud or pink blossom. */
+#speech { max-width: 34em; padding: 9px 22px 12px; background: rgba(17, 23, 15, .88); border-radius: 6px; font-size: 21px; line-height: 1.4; opacity: 0; transition: opacity .35s ease; }
+#speech.on { opacity: 1; }
+#speech b { display: block; font-size: 15px; font-weight: 600; color: var(--gold); }
+#speech .heard { position: absolute; clip-path: inset(50%); }
+#speech q { quotes: "“" "”"; }
+#speech q:lang(zh-Hant) { quotes: "「" "」"; }
 /* The website puts its own small link along the bottom edge, so everything here stays above --foot. */
 #building { bottom: max(var(--foot), env(safe-area-inset-bottom)); font-size: 14px; padding: 4px 12px; background: var(--plate); border-radius: 4px; color: var(--soft); }
 .act { position: fixed; left: 50%; bottom: calc(max(var(--foot), env(safe-area-inset-bottom)) + 48px); transform: translateX(-50%); min-height: 44px; padding: 8px 18px; font-size: 17px; visibility: hidden; }
@@ -44,7 +53,12 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .resting #hud { opacity: 0; }
 #rest.faded { opacity: 0; pointer-events: none; }
 #rest.faded:focus-visible { opacity: 1; pointer-events: auto; transition-duration: .15s; }
-.still #hud, .still #rest { transition-duration: .01s; }
+.still #hud, .still #rest, .still #speech { transition-duration: .01s; }
+/* On a small screen, while someone speaks, their words take the bottom line, clear of the controls list. */
+@media (max-width: 640px), (max-height: 520px) {
+  .talking #building { visibility: hidden; }
+  .talking #words { bottom: max(var(--foot), env(safe-area-inset-bottom)); }
+}
 @media (max-width: 640px) {
   .sign { max-width: 100%; }
   .sign h1 { font-size: 18px; }
@@ -52,5 +66,6 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   #controls { width: max-content; max-width: 100%; }
   #building { width: calc(100vw - 40px); }
   .act { bottom: calc(max(var(--foot), env(safe-area-inset-bottom)) + 58px); }
-  #note { bottom: calc(var(--foot) + 112px); }
+  body:not(.talking) #words { bottom: calc(var(--foot) + 112px); }
+  #speech { font-size: 19px; padding: 8px 16px 10px; }
 }

@@ -5,12 +5,13 @@
 import { readFileSync } from 'node:fs';
 import { createTerrainField, seededRng, OUTER_HOUSES, RING_STALLS, ALLEYS } from '../terrain.js';
 import { HOUSE_LAYOUT, PALM_LAYOUT, FRONT_STAIR, buildAudience } from '../scenery.js';
-import { createCasino } from '../casino.js';
+import { createCasino, DETERMINISTIC } from '../casino.js';
+import { createLifeSkills } from '../life-skills.js';
 import { CITY2_BUILDINGS, CITY2_ROAD, CITY2_COLLIDERS, CITY2_LOOKOUT, CITY2_ROAD_CONTROL, CITY2_ROAD_BENDS, city2RoadInfo, inSecondCityWalkable, secondCityHeightAt, HILL_TOWN, MAIN_PORTAL, CITY2_PORTAL, MAIN_PORT, CITY2_PORT, CITY2_STAIRS, CITY2_RAMPS, CITY2_SEED, city2StairInfo, city2RampInfo, city2LayoutData, CITY2_DENSE_ANNEX, CITY2_VIEWPOINT_RAIL } from '../second-city.js';
 import { LECTIO_CITY, LECTIO_COLLIDERS } from '../lectio-plain.js';
 import { EAST_ROADS, eastRoadInfo } from '../east-plain.js';
 import { EXPLORE_VIEWPOINT as VIEWPOINT_W, EXPLORE_INTEL as INTEL_W, createExplorationLoop } from '../exploration.js';
-import { TRIBULA, TRIBULA_PATH, TRIBULA_PATH_CONTROL, TRIBULA_HOUSES, TRIBULA_CHURCH, TRIBULA_RUIN, TRIBULA_GATE, TRIBULA_RUMOURS, tribulaPathInfo, tribulaLaneInfo, tribulaHeightAt, inTribulaWalkable } from '../tribula.js';
+import { TRIBULA, TRIBULA_PATH, TRIBULA_PATH_CONTROL, TRIBULA_HOUSES, TRIBULA_CHURCH, TRIBULA_RUIN, TRIBULA_GATE, TRIBULA_RUMOURS, createTribulaRecord, tribulaPathInfo, tribulaLaneInfo, tribulaHeightAt, inTribulaWalkable } from '../tribula.js';
 import { WAYSTATION, WAYSTATION_BRANCH, WAYSTATION_BRANCH_CONTROL, WAYSTATION_MAIN, WAYSTATION_WELL, WAYSTATION_SHED, WAYSTATION_SIGN, WAYSTATION_VIEWPOINT, BONE_PLAIN, DISCOVERY_POINTS, createDiscoveryRecord, waystationBranchInfo, waystationHeightAt, inWaystationWalkable } from '../waystation.js';
 
 let failed = 0;
@@ -439,18 +440,78 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
       && scSrc.includes('ax + s * 2.1'));
   }
 }
-// 17) 經濟：hidden 商品擋、playTide 單注上限 100、可達籌碼計算、勞務日上限
+// 17) 經濟：移除下注玩法、預測/前搖、確定收入 1900、舊 21 點退注一次
 {
   let chips = 500; const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  const c = createCasino({ getChips: () => chips, onChips: (d) => { chips += d; }, storage, rng: () => 0.1 });
+  const c = createCasino({ getChips: () => chips, onChips: (d) => { chips += d; }, storage });
   check('buyGear blocks hidden', c.buyGear('cloak_tribra').ok === false && chips === 500);
-  check('playTide single bet cap 100', c.playTide('ping', 101).ok === false && chips === 500);
+  check('betting APIs removed', !('playTide' in c) && !('dice' in c) && !('dealBlackjack' in c) && !('buyInfo' in c));
+  check('deterministic total 1900 covers gear with 100 left',
+    DETERMINISTIC.reduce((a, x) => a + x.amount, 0) === 1900 && 500 + 1900 - 2300 === 100);
+  const pred = c.registerPrediction('ping'), predAgain = c.registerPrediction('zhang');
+  check('prediction first complete unlocks arena +400, no stake/reward',
+    pred.ok && pred.first && chips === 500 && c.getState().reachableDeterministic === 400
+    && predAgain.ok === false && predAgain.already && chips === 500);
+  const tell = c.buyTellHint();
+  check('tell hint costs 10 and grants no win-rate bonus',
+    tell.ok && tell.hint && chips === 490 && !('bonus' in tell) && tell.msg.includes('不改勝率'));
+  check('tell hint starts at first lot (no index skip)', tell.lot === 'ping');
   c.unlockClaim('tutorial'); c.unlockClaim('chamber'); c.unlockClaim('life');
-  check('reachable deterministic computed 700', c.getState().reachableDeterministic === 700);
+  check('reachable deterministic computed 1100 after arena unlock', c.getState().reachableDeterministic === 1100);
   const l1 = c.claimLabour(), l2 = c.claimLabour();
-  check('labour 300/day cap', l1.ok && l1.amount === 300 && chips === 800 && l2.ok === false
+  check('labour 300/day cap', l1.ok && l1.amount === 300 && chips === 790 && l2.ok === false
     && c.getState().labourClaimedToday === true);
+  // broker: only a successful paid grey-hat interaction completes it
+  let brokerDone = 0, lifeChips = 500;
+  const life = createLifeSkills({ getChips: () => lifeChips, onChips: (d) => { lifeChips += d; },
+    onBrokerComplete: () => { brokerDone++; }, storage: { getItem: () => null, setItem: () => {} } });
+  life.chooseNpc('free');
+  check('broker free request does not complete', brokerDone === 0 && lifeChips === 500);
+  life.chooseNpc('intel');
+  check('broker paid intel completes once per interaction', brokerDone === 1 && lifeChips === 450);
+  check('index wires broker + prediction completion',
+    indexSrc.includes("onBrokerComplete: () => unlockDeterministic('broker')")
+    && indexSrc.includes("onPredictionComplete: () => unlockDeterministic('arena_quest')"));
+  // tribula: five rumours, duplicate-safe, unlock +200 once
+  const tStore = new Map();
+  const tStorage = { getItem: (k) => tStore.get(k) ?? null, setItem: (k, v) => tStore.set(k, v) };
+  const tRec = createTribulaRecord({ storage: tStorage });
+  let tLast = null;
+  for (const r of TRIBULA_RUMOURS) tLast = tRec.record(r.id);
+  const tDup = tRec.record(TRIBULA_RUMOURS[0].id);
+  check('tribula rumours 5/5 duplicate-safe', tLast.complete && tLast.count === 5 && !tDup.ok && tDup.count === 5);
+  c.unlockClaim('explore'); c.unlockClaim('broker'); c.unlockClaim('tribula');
+  check('all deterministic reachable 1900', c.getState().reachableDeterministic === 1900);
+  const tClaim1 = c.claimDeterministic('tribula'), tClaim2 = c.claimDeterministic('tribula');
+  check('tribula claim +200 once only', tClaim1.ok && tClaim1.amount === 200 && !tClaim2.ok);
+  check('index wires tribula record + load resync',
+    indexSrc.includes('tribulaRecord.record(rum.id)')
+    && indexSrc.includes("if (tribulaRecord.complete()) unlockDeterministic('tribula')"));
+  // legacy blackjack: stake already deducted in old save; refund exactly once
+  let legacyChips = 450; const legacyStore = new Map();
+  legacyStore.set('floor007-casino-v1', JSON.stringify({ date: '2000-01-01', balance: 450,
+    bjHand: { bet: 50, player: [{ r: '9', v: 9 }, { r: '8', v: 8 }], dealer: [{ r: '7', v: 7 }, { r: '6', v: 6 }] } }));
+  const legacyStorage = { getItem: (k) => legacyStore.get(k) ?? null, setItem: (k, v) => legacyStore.set(k, v), removeItem: (k) => legacyStore.delete(k) };
+  createCasino({ getChips: () => legacyChips, onChips: (d) => { legacyChips += d; }, storage: legacyStorage, startingChips: 450 });
+  const afterFirst = legacyChips;
+  createCasino({ getChips: () => legacyChips, onChips: (d) => { legacyChips += d; }, storage: legacyStorage, startingChips: 450 });
+  check('legacy blackjack stake refunded exactly once', afterFirst === 500 && legacyChips === 500,
+    `chips=${legacyChips}`);
+  // host-authoritative balance already reconciled: no second legacy refund
+  let hostChips = 450; const hostStore = new Map();
+  hostStore.set('floor007-casino-v1', JSON.stringify({ date: '2000-01-01', balance: 450,
+    bjHand: { bet: 50 } }));
+  const hostStorage = { getItem: (k) => hostStore.get(k) ?? null, setItem: (k, v) => hostStore.set(k, v), removeItem: (k) => hostStore.delete(k) };
+  createCasino({ getChips: () => hostChips, onChips: (d) => { hostChips += d; }, storage: hostStorage,
+    startingChips: 450, balanceAuthority: 'host' });
+  check('host-restored balance does not double-refund legacy stake', hostChips === 450,
+    `chips=${hostChips}`);
+  const hallSrc = src('js/world/casino-hall.js');
+  check('hall felts match tables, no blackjack/dice wording',
+    hallSrc.includes("drawFelt('prediction'") && hallSrc.includes("drawFelt('tell'")
+    && hallSrc.includes("drawFelt('commission'") && !hallSrc.includes('BLACKJACK')
+    && !hallSrc.includes('保 險') && !hallSrc.includes('骰 子 節 奏'));
 }
 // 18) 雪花濾鏡：手動開關、預設關、不綁日期；註解不提其他專案名
 {
@@ -675,7 +736,7 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
     && loop.collect(INTEL_W.x, INTEL_W.z) === null);
   // 零數值：探索模組不碰錢包/賠率；地圖圖標預設 hidden、點亮才顯示
   const exploreSrc = src('exploration.js');
-  check('explore zero-value (no wallet/odds writes)', !/onChips|claimLabour|playTide|chips\s*[+\-]=/.test(exploreSrc));
+  check('explore zero-value (no wallet/odds writes)', !/onChips|claimLabour|chips\s*[+\-]=/.test(exploreSrc));
   check('explore map icon hidden until revealed', indexSrc.includes('id="f007PlanIntel"')
     && indexSrc.includes("intelIcon.hidden = exploreLoop.state() === 'hidden'"));
   // 情報長文：換行面板完整顯示＋取得後可重讀，不走 #status 單行截斷

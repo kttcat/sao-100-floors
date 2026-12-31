@@ -19,6 +19,10 @@ export const NORTH_PATH = [[0, 2200], [30, 1600], [-20, 1000], [0, 420], [0, 60]
 export const FLOCK_TRAIL = [[-1812, -382], [-1000, 250], [-400, 650], [0, 420], [250, 330], [450, 50], [380, -250], [0, -560], [-160, -880], [-900, -650]];
 // The scout's lantern: from the inn, up the south path, then the flock's trail the other way round.
 export const LANTERN_ROUTE = [[-28, -992], [20, -780], [0, -560], [380, -250], [450, 50], [250, 330], [0, 420], [-400, 650], [-1000, 250], [-1812, -382]];
+// Where Halden sits in the afternoon: outside the branches, to the south-east, looking at the east slope.
+export const HALDEN_SEAT = { at: [50, -55], facing: 1.75 }; // radians from south toward east
+// The east slope, where the ground is most hollow: [east, north], and how far it reaches.
+export const EAST_SLOPE = { at: [400, 60], radius: 320 };
 export const ROADS = [
   [[-130, -1000], [-800, -760], [-1500, -480], [-1812, -382]],
   [[130, -990], [800, -760], [1300, -720], [1712, -482]],

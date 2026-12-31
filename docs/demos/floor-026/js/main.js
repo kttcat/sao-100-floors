@@ -23,6 +23,10 @@ import { createHollows } from './hollows.js';
 import { createPits } from './pit.js';
 import { createBirds } from './birds.js';
 import { createEscape } from './escape.js';
+import { createShepherd } from './shepherd.js';
+import { createSpeech } from './speech.js';
+import { createTalk } from './talk.js';
+import { createPull } from './pull.js';
 import { onTouch } from './touch.js';
 import { createDynres, enabled } from '../../../shared/dynres/dynres.js';
 import { watchOrientation } from '../../../shared/phone/orient.js';
@@ -66,7 +70,7 @@ async function start() {
   const starData = loadSkyData(), avatarLoad = loadKiritoAvatar({ offhandPreset: null });
   const preset = await loadPreset(new URL('../sky.json', import.meta.url).href);
   const sky = new AincradSky({ renderer, scene, camera, preset, quality: 'auto' }), clock = new AincradClock();
-  const day = createDay({ sky, clock, start: query.get('time'), length: Number(query.get('day')) || undefined }); // ?time=night and ?day=6 (minutes) are for checking
+  const day = createDay({ sky, clock, start: query.get('time'), length: Number(query.get('day')) || undefined }); // ?time=night, ?time=74 (a minute of the day) and ?day=6 (minutes) are for checking
   onCalm(on => { sky.setReduceFlicker(on); const b = $('calm'); b.setAttribute('aria-checked', on); b.dataset.say = on ? 'on' : 'off'; b.textContent = say(b.dataset.say); });
   $('calm').onclick = e => { setCalm(!calm.matches); if (calm.matches) note('calmed'); if (e.detail) canvas.focus({ preventScroll: true }); };
   measureLand();
@@ -78,12 +82,16 @@ async function start() {
   soundLabel(); $('sound').onclick = e => { sound.set(!sound.on); if (e.detail) canvas.focus({ preventScroll: true }); }; // pressed by keyboard, it keeps the focus
   const solid = [...stones.solid, ...tree.solid], herd = createFlockDay({ flock, solid, tree });
   const pitsSeen = createPits(scene), hollows = createHollows({ route: herd.route, life: herd.life, rocks: stones.rocks, draw: pitsSeen }), birds = createBirds(scene);
-  const player = createPlayer({ canvas, camera, solid, tall: tree.tall, still: calm, onKey: (code, walking) => code === 'KeyM' ? (sound.set(!sound.on), true) : rest.key(code, walking) || escape.key(code), onFall: () => note('fell'), onStep: (x, z, running) => sound.step(sound.surface(x, z), running), onEdge: () => note(player.at.z > 300 ? 'edge' : 'edgeHill') });
+  const player = createPlayer({ canvas, camera, solid, tall: tree.tall, still: calm, onKey: (code, walking) => code === 'KeyM' ? (sound.set(!sound.on), true) : rest.key(code, walking) || escape.key(code) || pull?.key(code) || talk?.key(code), onFall: () => note('fell'), onStep: (x, z, running) => sound.step(sound.surface(x, z), running), onEdge: () => note(player.at.z > 300 ? 'edge' : 'edgeHill') });
   scene.add(player.body);
+  const speech = createSpeech($('speech')); let talk = null, pull = null;
+  const people = createShepherd({ scene, camera, flock, herd, solid, day, speech, says: note, stone: stones.seat, fine: quality === 1, met: query.has('met') }).catch(error => { console.error('Halden did not load', error); return null; });
   if (query.get('at') === 'tree') player.place(.3, 9, Math.PI); // for checking: start beside the trunk
   const rest = createRest({ player, tree, canvas, hud: $('hud'), button: $('rest') }), escape = createEscape({ player, canvas, button: $('climb') });
   const avatar = await avatarLoad;
   if (avatar) player.wear(avatar);
+  const shepherd = await people; if (shepherd) { pull = createPull({ shepherd, player, canvas, button: $('pull') }); talk = createTalk({ shepherd, player, rest, day, canvas, surface: sound.surface, button: $('ask'), pull }); }
+  if (query.get('at') === 'halden' || query.get('at') === 'slope') shepherd?.visit(player, query.get('at') === 'slope'); // for checking: start near Halden, or beside his stone facing the east slope. ?met=1 is as if you had met before
   await starData.catch(error => console.warn('Star data did not load', error));
 
   const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
@@ -109,9 +117,9 @@ async function start() {
     // The light turns in small steps, so the edges of shadows don't crawl.
     if (aim.dot(lit.keyDir) < .9999993) aim.copy(lit.keyDir);
     sun.position.copy(sun.target.position).addScaledVector(aim, 260);
-    tree.update(lit, calm.matches ? null : sound.airTime); ground.update(camera, lit); stones.update(camera); grass.update(camera, player.at, lit); hollows.update(dt, { player, minute: day.minute, head: herd.route.head(day.minute), resting: rest.seconds > 0 }); herd.warn(hollows.active); herd.update(dt, { player, rest, day }); pitsSeen.update(lit); birds.update(dt, { flock: herd.beasts, camera, player: player.at, awake: !herd.asleep && lit.sunHeight > 0, scared: hollows.active?.stop && hollows.active.t < 6 ? hollows.active : null }); flock.mesh.visible = !herd.asleep; if (!herd.asleep) flock.update(dt, camera); far.update(time, lit, scene.fog);
+    tree.update(lit, calm.matches ? null : sound.airTime); ground.update(camera, lit); stones.update(camera); grass.update(camera, player.at, lit, shepherd?.burr); hollows.update(dt, { player, minute: day.minute, head: herd.route.head(day.minute), resting: rest.seconds > 0 }); herd.warn(hollows.active); herd.update(dt, { player, rest, day }); shepherd?.update(dt, { player, rest }); pull?.update(); talk?.update(dt); speech.update(dt); pitsSeen.update(lit); birds.update(dt, { flock: herd.beasts, camera, player: player.at, awake: !herd.asleep && lit.sunHeight > 0, scared: hollows.active?.stop && hollows.active.t < 6 ? hollows.active : null }); flock.update(dt, camera, herd.asleep); far.update(time, lit, scene.fog);
     lights.update(flame, lit, scene.fog, camera, canvas.height, day, player.at);
-    sound.update(dt, { camera, player, day, rest, lights, herd, hollows });
+    sound.update(dt, { camera, player, day, rest, lights, herd, hollows, shepherd });
     post.render(scene, camera, lit);
     if (hints && player.walked > 14) { hints = false; if (!$('controls').hidden) $('help').click(); }
     const r = Math.hypot(player.at.x, player.at.z), here = r < (place === 'top' ? 76 : 70) ? 'top' : distanceTo(southPath, player.at.x, player.at.z) < (place === 'south' ? 17 : 13) ? 'south' : 'slope'; // a little slack, so it doesn't flicker along the line
@@ -130,13 +138,13 @@ async function start() {
     const { position, target } = Array.isArray(view) ? { position: view, target: to } : view?.camera ?? {};
     fixed = position || target ? { position, target } : null;
   }
-  window.__demo = { renderer, scene, camera, player, rest, sound, tree, sky, day, lights, flock, herd, hollows, birds, clock, sun, step, groundAt, setView };
+  window.__demo = { renderer, scene, camera, ground, player, rest, sound, tree, stones, sky, day, lights, flock, herd, shepherd, speech, talk, pull, hollows, birds, clock, sun, step, groundAt, setView };
   step(.016);
   await signedIn;
   if (failed()) return; // the picture was lost while the start screen was up
   if (!testing) sound.start();
   $('loading').hidden = true; $('hud').hidden = false; document.body.classList.add('playing'); canvas.focus({ preventScroll: true });
-  player.enable(true); before = performance.now(); if (!avatar || avatar.isProceduralRig) note('plain');
+  player.enable(true); before = performance.now(); if (!avatar || avatar.isProceduralRig) note('plain'); else if (!shepherd) note('noHalden');
   requestAnimationFrame(frame);
 }
 start().catch(error => fail('failed', error));

@@ -1,6 +1,6 @@
 // tribula.js — Tribula 特里布拉村（第七層西北，非安全區村落）
-// 定位：險地前哨。無傳送門、無賭場、無市集大攤；核心是傳聞事件（純敘事、
-// 零數值：不加收入、不改賭場/抗火/Boss 數值、不做 PvP）。
+// 定位：險地前哨。無傳送門、無賭場、無市集大攤；核心是五處傳聞紀錄，
+// 集滿解鎖確定收入 +200（每處 40、只領一次），不改抗火/Boss 數值、不做 PvP。
 // 教堂為全村最高建築（鐘塔剪影）；村口警告牌「非安全區」；村後墓園與
 // 廢屋是傳聞落點。步行由主城西北外環沿之字山路抵達（非安全區的代價是路程）。
 // 規模：民宅 14 棟＋教堂 1＋廢屋 1＝16 棟（草案 12–18 棟內；14 棟民宅讓
@@ -409,4 +409,30 @@ export function buildTribula(THREE, scene, { eco = false, mainHeightAt = null } 
     im(new THREE.DodecahedronGeometry(.62, 0), paper(THREE, 0xffffff), edgeStones);
   }
   return { group };
+}
+
+// 特里布拉傳聞紀錄：五點各 40、集滿 200；與驛站六點探索分開，不重複計算。
+export function createTribulaRecord({ storage, key = 'f007-tribula-rumours-v1', onComplete } = {}) {
+  const ids = new Set(TRIBULA_RUMOURS.map(r => r.id));
+  let seen = new Set();
+  try {
+    const raw = storage?.getItem?.(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) seen = new Set(parsed.filter(id => ids.has(id)));
+  } catch { seen = new Set(); }
+  const save = () => { try { storage?.setItem?.(key, JSON.stringify([...seen])); } catch {} };
+  return {
+    record(id) {
+      if (!ids.has(id) || seen.has(id)) return { ok: false, count: seen.size, total: ids.size, complete: seen.size === ids.size };
+      seen.add(id); save();
+      const complete = seen.size === ids.size;
+      if (complete) onComplete?.();
+      return { ok: true, count: seen.size, total: ids.size, complete };
+    },
+    has: id => seen.has(id),
+    count: () => seen.size,
+    total: () => ids.size,
+    complete: () => seen.size === ids.size,
+    reset() { seen.clear(); save(); },
+  };
 }

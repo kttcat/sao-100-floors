@@ -7,7 +7,7 @@ import { forest } from '../../floor-001/vegetation/forest.js';
 import { groundAt, randomFrom, distanceTo, southPath, northPath, flockTrail, roll } from './land.js';
 import { shadeUnder } from './ground.js';
 import { skyLight } from './grass.js';
-import { START } from './map.js';
+import { START, HALDEN_SEAT } from './map.js';
 
 function boulder(seed) {
   let g = new THREE.IcosahedronGeometry(1, 3);
@@ -36,12 +36,15 @@ export function createStones(scene) {
       if (clear(X, Z, 2.6 + size * 1.4)) stones.push({ x: X, z: Z, size, turn: random() * 6.283, tip: (random() - .5) * .5 });
     }
   }
+  // The flat one Halden sits on. It comes last, so that every other stone and bush stays where it was.
+  const seat = { x: HALDEN_SEAT.at[0], z: -HALDEN_SEAT.at[1], facing: HALDEN_SEAT.facing, size: .43, kind: 1, lift: .08, tone: 1.02, way: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), HALDEN_SEAT.facing).multiply(new THREE.Quaternion(.5187, .5032, -.6912, .0011)) }; stones.push(seat);
   const material = mossy(new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: .93 }), false), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   for (let kind = 0; kind < 3; kind++) {
-    const mine = stones.filter((_, i) => i % 3 === kind), mesh = new THREE.InstancedMesh(boulder(11 + kind * 7), material, mine.length);
+    const mine = stones.filter((s, i) => (s.kind ?? i % 3) === kind), mesh = new THREE.InstancedMesh(boulder(11 + kind * 7), material, mine.length);
     mine.forEach((s, i) => {
-      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, groundAt(s.x, s.z) + s.size * .22, s.z), q.setFromEuler(e.set(s.tip, s.turn, s.tip * .7)), new THREE.Vector3().setScalar(s.size)));
-      mesh.setColorAt(i, new THREE.Color().setScalar(.8 + .35 * random()));
+      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, groundAt(s.x, s.z) + s.size * (s.lift ?? .22), s.z), s.way ?? q.setFromEuler(e.set(s.tip, s.turn, s.tip * .7)), new THREE.Vector3().setScalar(s.size)));
+      if (s === seat) { const p = mesh.geometry.attributes.position, v = new THREE.Vector3(); s.top = -Infinity; for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k).applyMatrix4(m); if (Math.hypot(v.x - s.x, v.z - s.z) < .18) s.top = Math.max(s.top, v.y); } }
+      mesh.setColorAt(i, new THREE.Color().setScalar(s.tone ?? .8 + .35 * random()));
       shadeUnder(s.x, s.z, s.size * 1.15);
     });
     mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'Boulders ' + kind; mesh.computeBoundingSphere(); scene.add(mesh);
@@ -54,7 +57,7 @@ export function createStones(scene) {
     bushes.plant(random() < .72 ? 'broom' : 'shrub', x, groundAt(x, z) - .05, z, size);
     planted.push({ x, z, size: size * .95 }); shadeUnder(x, z, size, .55);
   }
-  return { rocks: [...stones, ...planted], solid: stones.filter(s => s.size > .45).map(s => ({ x: s.x, z: s.z, r: s.size * 1.05 })).concat(planted.map(p => ({ x: p.x, z: p.z, r: p.size }))), update(camera) {
+  return { seat, rocks: [...stones, ...planted], solid: stones.filter(s => s.size > .45 && s !== seat).map(s => ({ x: s.x, z: s.z, r: s.size * 1.05 })).concat(planted.map(p => ({ x: p.x, z: p.z, r: p.size }))), update(camera) {
       bushes.update(camera);
       scene.traverse(n => { // the same sky light the grass gets
         const mat = n.isInstancedMesh && /^(broom|shrub)-/.test(n.name) && n.material;

@@ -85,7 +85,7 @@ export function createSound({ onChange, onFail }) {
     });
     steps = createSharedSfx({ map: { grass: [1, 2, 3].map(n => `footstep-grass-0${n}.ogg`), path: { files: [1, 2, 3].map(n => `footstep-mud-leaf-0${n}.ogg`), pitch: 1.06 } }, getContext: () => ctx, getDestination: () => out, isEnabled: () => on });
     steps.preload();
-    for (const name of ['birds-fly-up', 'flock-running', 'roots-tearing', 'ground-falls']) file('sounds/' + name); // a warning can't wait for a download
+    for (const name of ['birds-fly-up', 'flock-running', 'roots-tearing', 'ground-falls', 'burr-whine-1', 'burr-whine-2', 'burr-whine-3']) file('sounds/' + name); // a warning can't wait for a download
     file('sounds/hill-wind').then(() => { // by now it is clear where the files are
       bgm = new BgmCrossfader({ tracks: Object.fromEntries(Object.entries(TUNES).map(([k, v]) => [k, base + v + '.ogg'])), defaultVolume: MUSIC, onFallback: () => {} }); bgm.setMuted(!on, 0);
     });
@@ -97,8 +97,8 @@ export function createSound({ onChange, onFail }) {
   function step(surface, running) { if (ctx?.state === 'running') steps?.play(surface, { gain: (running ? .30 : .17) * (surface === 'path' ? 1.25 : 1), pitch: .94 + .12 * Math.random() }); }
 
   const faces = { a: null };
-  function update(dt, { camera, player, day, rest, lights, herd, hollows }) {
-    const heard = hollows.heard.splice(0);
+  function update(dt, { camera, player, day, rest, lights, herd, hollows, shepherd }) {
+    const heard = hollows.heard.splice(0), cries = shepherd ? shepherd.stubborn.heard.splice(0) : [];
     if (!ctx || ctx.state !== 'running') return;
     const eye = camera.position, L = ctx.listener, f = camera.getWorldDirection(faces.a ??= camera.position.clone()), t = ctx.currentTime;
     if (L.positionX) { L.positionX.value = eye.x; L.positionY.value = eye.y; L.positionZ.value = eye.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; } else { L.setPosition(eye.x, eye.y, eye.z); L.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
@@ -109,6 +109,11 @@ export function createSound({ onChange, onFail }) {
       const p = at ?? herd.heart, dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz) || 1, quiet = 1 - smooth(d, 180, 420); if (!quiet) continue;
       const level = { 'birds-fly-up': db(-9) * Math.min(1, (30 / d) ** .8), 'flock-running': db(-5) * Math.min(1, (34 / d) ** .75), 'roots-tearing': db(0) * Math.min(1, (22 / d) ** .8), 'ground-falls': db(-1) * Math.min(1, (30 / d) ** .6) }[name] * quiet;
       once(name, level, [eye.x + dx / d * Math.min(6, d), eye.y + (at?.floor && d < 20 ? -1.5 : 0), eye.z + dz / d * Math.min(6, d)]);
+    }
+    // Burr, at the edge of the hollow ground: a low whine you can still hear from some way ahead, and his claws in the turf when you pull.
+    for (const { name, at } of cries) {
+      const dx = at.x - eye.x, dy = (at.y ?? eye.y) + .3 - eye.y, dz = at.z - eye.z, d = Math.hypot(dx, dy, dz) || 1, near = Math.min(1, (5 / d) ** .75) * (1 - smooth(d, 42, 75)); if (!near) continue;
+      if (name === 'scuffle') steps?.play('grass', { gain: .26 * near, pitch: .74 + .08 * Math.random() }); else once(name, db(-9) * near, [eye.x + dx / d * Math.min(6, d), eye.y + dy / d * Math.min(6, d), eye.z + dz / d * Math.min(6, d)]);
     }
     // A bell close by rings when that goat moves its neck, not before and not after.
     for (let i = 0; i < 6; i++) {
