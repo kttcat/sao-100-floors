@@ -123,7 +123,7 @@ function token(kind,i){const g=new THREE.Group();let body;
   else{body=new THREE.Mesh(new THREE.CylinderGeometry(.12,.2,.7,8),new THREE.MeshStandardMaterial({color:0x5a4a3a}));body.position.y=.35;
     const l=new THREE.Mesh(new THREE.SphereGeometry(.18,12,8),new THREE.MeshStandardMaterial({color:0xffb347,emissive:0xff8a20,emissiveIntensity:1.5}));l.position.y=.85;g.add(l);}
   body.castShadow=true;g.add(body);const tx={client:'主角·潛行',guard:'支配種'+(i+1),enemy:'守衛'+(i+1),dealer:'情報商'}[kind];
-  const lb=label(tx,kind==='enemy'?'#ffb1a6':kind==='guard'?'#a9d0ff':'#ffe29a');lb.position.y=kind==='dealer'?1.55:2.05;g.add(lb);g.userData={kind,i,lb,base:tx};g.scale.setScalar(kind==='dealer'?1.35:1);S.add(g);
+  const lb=label(tx,kind==='enemy'?'#ffb1a6':kind==='guard'?'#a9d0ff':'#ffe29a');lb.position.y=kind==='dealer'?1.55:2.05;g.add(lb);g.userData={kind,i,lb,base:tx};if(kind==='guard')g.rotation.y=Math.PI; // 狼模型前向+Z，預設面朝前方（敵陣/綠列，-Z）g.scale.setScalar(kind==='dealer'?1.35:1);S.add(g);
   // 共用模型（docs/shared/models）：支配種=狼、守衛=城門守衛、主角=玩家角色；載入前以簡化棋子佔位，失敗保留佔位
   const GLB={guard:['../../shared/models/monsters/monster_reedshade_wolf_low.glb',1.55],
     enemy:['../../shared/models/npcs/npc_town_gate_guard.glb',1.75],
@@ -184,7 +184,8 @@ cv.addEventListener('pointerdown',ev=>{pts.set(ev.pointerId,[ev.clientX,ev.clien
   if(o.userData.x!==undefined)return tap(o.userData.x,o.userData.y);
   const k=o.userData.kind,p=k==='client'?s.client:k==='guard'?s.guards[o.userData.i]:s.enemies[o.userData.i];tap(p.x,p.y);});
 const clk=new THREE.Clock();
-R.setAnimationLoop(()=>{const t=clk.getElapsedTime();targets.forEach((v,g)=>{g.position.lerp(v,.18);});
+R.setAnimationLoop(()=>{const t=clk.getElapsedTime();targets.forEach((v,g)=>{const dx=v.x-g.position.x,dz=v.z-g.position.z;g.position.lerp(v,.18);
+  if(g.userData.kind==='guard'&&Math.hypot(dx,dz)>.05){const want=Math.atan2(dx,dz);let d=want-g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));g.rotation.y+=d*.25;}}); // 支配種看向移動前方
   intentMk.forEach(m=>m.scale.setScalar(1+.12*Math.sin(t*5)));
   if(shake>0){cam.position.x+=(Math.random()-.5)*.35*shake;cam.position.y+=(Math.random()-.5)*.25*shake;shake=Math.max(0,shake-.06);}if(burstPts&&burstT>0){burstT-=.03;burstPts.material.opacity=Math.max(0,burstT);burstPts.position.y+=.03;}
   gears.forEach(g=>{g.rotateZ(.004*g.userData.sp);});chand.position.y=11+.5*Math.sin(t*.25);chand.rotation.y=t*.1;shell.update&&shell.update(t);R.render(S,cam);});
