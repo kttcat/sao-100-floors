@@ -39,3 +39,8 @@
 
 ## 下一步（待批）
 1. uyu 試玩 2D 原型判節奏/難度 → 2. 批了才接 F007 fork：鬥技場子系統入口（大廳軸左）、怪物子換現有模型、情報庫接局外基地。upstream 不開，等 demo 名額與 uyu 指示。
+
+## 2026-12-31 整合更正
+- 染紋競技改為 F007 demo 內模式：`docs/demos/floor-007/?mode=dye&seed=7`（委託大廳入口對話框新增「🎨 染紋競技」按鈕）。
+- 場景沿用本層 `arena-hall.js` 地下鬥技場外殼與 `gilded-materials.js` 鍍金材質，再加黃銅齒輪/實木輪盤/油燈/水晶吊燈/絲絨布幔程序化機械件；拖曳旋轉、滾輪/雙指縮放範圍擴大。
+- 本頁 `chess-intel/index.html` 改為跳轉入口；`chess.js` 規則未改。無 mode 參數時原 demo 照常。

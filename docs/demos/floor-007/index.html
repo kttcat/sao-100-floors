@@ -587,7 +587,7 @@
       btn.setAttribute('aria-expanded', String(!on));
       btn.textContent = window.__F007_MENU__?.lang === 'en' ? (on ? 'Expand ▸' : 'Collapse ▾') : (on ? '展開 ▸' : '收合 ▾'); }); })();
 </script>
-<div id="casinoEnter" role="dialog" aria-label="進入委託大廳"><h2>📋 進入委託大廳</h2><p>🏟️ 地下鬥技場入口在委託大廳西牆，進大廳後往西牆走。</p><div class="row"><button id="casinoEnterHall" class="primary">🚪 進入委託大廳</button><button id="casinoEnterPanel">📋 委託與情報面板</button><button id="casinoEnterCancel">取消</button></div></div>
+<div id="casinoEnter" role="dialog" aria-label="進入委託大廳"><h2>📋 進入委託大廳</h2><p>🏟️ 地下鬥技場入口在委託大廳西牆，進大廳後往西牆走。</p><div class="row"><button id="casinoEnterHall" class="primary">🚪 進入委託大廳</button><button id="casinoEnterDye" type="button" onclick="location.search='?mode=dye&amp;seed=7'">🎨 染紋競技（地下鬥技場）</button><button id="casinoEnterPanel">📋 委託與情報面板</button><button id="casinoEnterCancel">取消</button></div></div>
 <div id="bossEnter" role="dialog" aria-label="龍戰選戰場"><h2>🐉 龍戰</h2><p id="bossEnterNote">選戰場：看台有觀眾助威，塔頂無觀眾、水霧噴發、水溝燙腳。</p><div class="row"><button id="bossEnterEasy" class="primary">🏟️ 看台・EASY</button><button id="bossEnterHard">🗼 塔頂・HARD</button><button id="bossEnterCancel">取消</button></div></div>
 <nav class="bar" aria-label="鬥技場機關">
   <button data-gimmick="platform">🛗 中央鐵盤升降</button>
@@ -601,6 +601,7 @@
 
 <script type="module">
 import * as THREE from 'three';
+if (new URLSearchParams(location.search).get('mode') === 'dye') { const { startDyeMode } = await import('./dye-mode.js'); await startDyeMode(); await new Promise(() => {}); } // 染紋競技模式：沿用本層地下鬥技場，主世界不啟動
 import { makeTextures } from './textures.js';
 import { DEV_TELEPORTS, parseDevFlag, flyVertical, formatDevHud } from './dev-mode.js';
 import { buildCasino, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildHarbourBoats, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails, buildBakedArchitecture, buildLifeProps, HOUSE_LAYOUT, FRONT_STAIR, PALM_LAYOUT, SEA_RECT } from './scenery.js';
