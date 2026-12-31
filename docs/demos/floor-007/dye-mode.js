@@ -21,6 +21,11 @@ function endingText(){const e=run.repExpose||0,o=run.repOrder||0;
  if(e>=4)return '🌅 結局·真相大白: 揭發聲望'+e+'/秩序'+o+',作弊手法全曝光,競技回歸真實實力。';
  if(o>=2)return '🏛️ 結局·秩序維持: 揭發聲望'+e+'/秩序'+o+',未驚動全場,內鬥暫歇但黑幕未全揭。';
  return '🌫️ 結局·沉默收場: 揭發聲望'+e+'/秩序'+o+',警報驚動後台,證據被掩蓋,下局再查。';}
+// 兩派灰色道德: 守舊派/革新派皆有私心與苦衷,NPC對話隨線索揭示,不搬家族名
+const DIALOGUES=[
+ {who:'廄舍老飼育員',text:'守舊派染色藏拙是作弊沒錯……可他們養了這城三代人,競技垮了,廄舍工先餓死。'},
+ {who:'革新派年輕馴獸師',text:'我們揭發黑幕是真的,想接管競技收費也是真的。別把我們當正義。'},
+ {who:'夜巡守衛',text:'兩派都往飼料動手腳,差別只在誰先被抓到。你查到的,未必是全部。'}];
 const QUESTS=[
  {id:'escort',name:'📋 護送委託',text:'主角潛行穿越競技場，支配種護衛。標準行動點。',ap:0},
  {id:'pin',name:'📋 牽制委託',text:'支配種對撞牽制守衛開路。牽制 +1 回合。',ap:0},
@@ -65,7 +70,7 @@ function runAction(a){
   if(a==='backstable'){location.search='?from=stable';return;}
   if(a.startsWith('quest:')){run.quest=a.slice(6);run.phase='infiltrate';run.msg='🌙 調查兩大家族：潛入地下廄舍，2次行動查染紋／飼料／氣味線索，摸清誰在陷阱與怪物上做手腳。';}
   else if(a.startsWith('clue:')){const id=a.slice(5);
-    if(run.clueLeft>0&&!run.clues.includes(id)){run.clues.push(id);run.clueLeft--;run.repExpose=(run.repExpose||0)+1;run.msg='線索入手（剩'+run.clueLeft+'次行動）。';if(id==='feed')unlockAffix('stim');}}
+    if(run.clueLeft>0&&!run.clues.includes(id)){run.clues.push(id);run.clueLeft--;run.repExpose=(run.repExpose||0)+1;const dlg=DIALOGUES[Math.min(2,run.clues.length-1)];run.msg='線索入手（剩'+run.clueLeft+'次行動）。💬 '+dlg.who+'：「'+dlg.text+'」';if(id==='feed')unlockAffix('stim');}}
   else if(a==='tobuild'){run.phase='build';run.pendingDye=dyeChoices();run.msg='🎨 染紋構築：三選一裝上支配種。';}
   else if(a.startsWith('dye:')){const id=a.slice(4);const d=DYES.find(x=>x.id===id);
     const same=run.dyes.filter(x=>DYES.find(y=>y.id===x).fx===d.fx).length;
@@ -273,7 +278,8 @@ function render(){
   else if(run.phase==='infiltrate')h+='<div class="row">'+CLUES.map(c=>`<button data-run="clue:${c.id}" ${run.clues.includes(c.id)||run.clueLeft<=0?'disabled':''}>${c.name}<br><small>${c.text}</small></button>`).join('')+'</div><div class="row"><button class="hot" data-run="tobuild">進構築 →</button></div>';
   else if(run.phase==='build')h+='<div class="row">'+run.pendingDye.map(id=>{const d=DYES.find(x=>x.id===id);return `<button data-run="dye:${id}">🎨 ${d.name}<br><small>${d.slot}槽：${d.text}</small></button>`;}).join('')+'</div>';
   else if(run.phase==='battle'&&run.round===2&&!run.spotBroken)h+=`<div class="row"><button class="hot" data-run="breakspot" ${s.ap<4?'disabled':''}>💥 破聚光燈（4 行動點）</button></div>`;
-  else if(run.phase==='vote')h+='<div class="row">'+[0,1,2].map(i=>`<button class="hot" data-run="vote:${i}">🗳️ 指認守衛${i+1}<br><small>習慣：${s.enemies[i].revealed?C.HABITS[s.enemies[i].habit].name:'未揭露'}</small></button>`).join('')+'</div>';
+  else if(run.phase==='vote')h+='<div class="muted">💬 守舊派：「秩序垮了誰養怪物？」革新派：「黑幕不揭競技永遠是假的。」兩派皆灰,指認只看證據。</div>';
+  if(run.phase==='vote')h+='<div class="row">'+[0,1,2].map(i=>`<button class="hot" data-run="vote:${i}">🗳️ 指認守衛${i+1}<br><small>習慣：${s.enemies[i].revealed?C.HABITS[s.enemies[i].habit].name:'未揭露'}</small></button>`).join('')+'</div>';
   else if(run.phase==='clear')h+='<div>🏆 奪冠兼揭發陰謀！兩大家族內鬥真相曝光，圖鑑解鎖。</div><div class="row"><button data-run="restart">結算回怪物廄舍</button></div>';
   else if(run.phase==='end')h+='<div class="row"><button data-run="restart">回怪物廄舍重接任務</button></div>';
   h+='<div class="row"><button data-run="backstable">⬅️ 回 F007 主場景（怪物廄舍）</button></div>';
