@@ -3063,8 +3063,8 @@ function nearestInteract() {
     cands.push({ x: 1.25, z: -35.3, r: 3.6, label: '查香料箱（商隊封條）', run: takeSpiceDeal });
     cands.push({ x: 0, z: -31.6, r: 1.8, label: '返回地表', run: () => toggleChamber(false) });
   } else if (cell === 'arena') {
-    cands.push({ x: ARENA.x, z: ARENA.z + ARENA.exitZ, r: 2.8, label: '上樓回賭場大廳', run: leaveArena });
-    cands.push({ x: ARENA.x, z: ARENA.z + 44.5, r: 3, label: '查看怪物廄舍', run: () => { setStatus('怪物廄舍：鐵柵後的眼睛跟著你走。下一場的鬣犬左後腿有點跛——記下來，會影響賠率。'); beep(196, .3); } });
+    cands.push({ x: ARENA.x, z: ARENA.z + ARENA.exitZ, r: 2.8, label: '上樓回委託大廳', run: leaveArena });
+    cands.push({ x: ARENA.x, z: ARENA.z + 44.5, r: 3, label: '查看怪物廄舍', run: () => { setStatus('怪物廄舍：鐵柵後的眼睛跟著你走。下一場的鬣犬左後腿有點跛——記下來，判讀勝算時用得上。'); beep(196, .3); } });
   } else if (cell === 'cellar') {
     cands.push({ x: CELLAR.x, z: CELLAR.z + CELLAR.exitZ, r: 2.6, label: '回到莊園庭院', run: leaveCellar });
     for (const n of CELLAR.notes) cands.push({ x: CELLAR.x + n.x, z: CELLAR.z + n.z, r: 2.2, label: n.label, run: () => { setStatus(n.text); beep(523, .2); } });
