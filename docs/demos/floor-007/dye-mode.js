@@ -166,6 +166,11 @@ const T={client:token('client'),g:[token('guard',0),token('guard',1)],e:[0,1,2].
 // 意圖標記、選取環、聚光燈
 const ringG=new THREE.RingGeometry(.45,.62,24);
 const intentMk=[0,1,2].map(()=>{const m=new THREE.Mesh(ringG,new THREE.MeshBasicMaterial({color:0xff5a46,transparent:true,opacity:.9,side:2}));m.rotation.x=-Math.PI/2;m.position.y=.1;S.add(m);return m;});
+const pinMk=[0,1,2].map(()=>{const g=new THREE.Group();
+  for(const [r,y] of [[.62,.35],[.55,.8],[.62,1.25]]){const t=new THREE.Mesh(new THREE.TorusGeometry(r,.05,8,28),
+    new THREE.MeshStandardMaterial({color:0xffc040,emissive:0xff8a00,emissiveIntensity:1.6,metalness:.7,roughness:.3}));
+    t.rotation.x=Math.PI/2;t.position.y=y;g.add(t);}
+  g.visible=false;S.add(g);return g;}); // 牽制鎖鏈環
 const selMk=new THREE.Mesh(new THREE.RingGeometry(.6,.74,32),new THREE.MeshBasicMaterial({color:0xff3a5a,side:2}));selMk.rotation.x=-Math.PI/2;selMk.position.y=.11;S.add(selMk);
 const spots=[0,1,2].map(()=>{const l=new THREE.SpotLight(0xff2040,0,16,.28,.4,1);l.position.set(0,7,0);S.add(l);S.add(l.target);
   const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,7,6),new THREE.MeshStandardMaterial({color:0x333}));S.add(pole);
@@ -195,6 +200,8 @@ function sync3d(){
   T.e.forEach((g,i)=>{const e=s.enemies[i];put(g,e,inBattle);const tx=g.userData.base+' HP'+Math.max(0,e.hp===undefined?3:e.hp)+(e.alive===false?' 擊破':e.pinned?' 牽制'+e.pinned:'')+(e.revealed?' ·'+C.HABITS[e.habit].name:'');
     if(g.userData.cur!==tx){g.remove(g.userData.lb);g.userData.lb=label(tx,'#ffb1a6');g.userData.lb.scale.set(1.6,.32,1);g.userData.lb.position.y=2.05;g.add(g.userData.lb);g.userData.cur=tx;}});
   cones.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.alive!==false&&s.status==='playing';if(m.visible){const v=pos(e.x,e.y),cv2=pos(s.client.x,s.client.y);m.position.set(v.x,.42,v.z);m.rotation.z=Math.atan2(-(cv2.z-v.z),cv2.x-v.x);}});
+  pinMk.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.pinned>0&&e.alive!==false;
+    if(m.visible){const v=pos(e.x,e.y);m.position.set(v.x,.3,v.z);}});
   intentMk.forEach((m,i)=>{const show=inBattle&&s.status==='playing'&&s.enemies[i].revealed&&!its[i].pinned;m.visible=show;if(show)m.position.set(pos(its[i].x,its[i].y).x,.1,pos(its[i].x,its[i].y).z);});
   const sp=sel==='client'?s.client:sel?s.guards[+sel[1]]:null;selMk.visible=!!sp&&inBattle;if(sp){const v=pos(sp.x,sp.y);selMk.position.set(v.x,.11,v.z);}
   spots.forEach((o,i)=>{const p=run.spot[i];const on=!!p&&night3;o.l.intensity=on?60:0;o.pole.visible=o.lamp.visible=night3&&!run.spotBroken;
@@ -219,6 +226,7 @@ const clk=new THREE.Clock();
 R.setAnimationLoop(()=>{const t=clk.getElapsedTime();targets.forEach((v,g)=>{const dx=v.x-g.position.x,dz=v.z-g.position.z;g.position.lerp(v,.18);
   if(g.userData.kind==='guard'&&Math.hypot(dx,dz)>.05){const want=Math.atan2(dx,dz);let d=want-g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));g.rotation.y+=d*.25;}}); // 支配種看向移動前方
   intentMk.forEach(m=>m.scale.setScalar(1+.12*Math.sin(t*5)));
+  pinMk.forEach((m,i)=>{if(m.visible){m.rotation.y=t*2.2+i;m.scale.setScalar(1+.07*Math.sin(t*7+i*2));}});
   if(shake>0){cam.position.x+=(Math.random()-.5)*.35*shake;cam.position.y+=(Math.random()-.5)*.25*shake;shake=Math.max(0,shake-.06);}if(burstPts&&burstT>0){burstT-=.03;burstPts.material.opacity=Math.max(0,burstT);burstPts.position.y+=.03;}
   gears.forEach(g=>{g.rotateZ(.004*g.userData.sp);});chand.position.y=11+.5*Math.sin(t*.25);chand.rotation.y=t*.1;shell.update&&shell.update(t);R.render(S,cam);});
 // ---------- HUD ----------
