@@ -587,7 +587,7 @@
       btn.setAttribute('aria-expanded', String(!on));
       btn.textContent = window.__F007_MENU__?.lang === 'en' ? (on ? 'Expand ▸' : 'Collapse ▾') : (on ? '展開 ▸' : '收合 ▾'); }); })();
 </script>
-<div id="casinoEnter" role="dialog" aria-label="進入委託大廳"><h2>📋 進入委託大廳</h2><p>🏟️ 地下鬥技場入口在委託大廳西牆，進大廳後往西牆走。</p><div class="row"><button id="casinoEnterHall" class="primary">🚪 進入委託大廳</button><button id="casinoEnterDye" type="button" onclick="location.search='?mode=dye&amp;seed=7'">🎨 染紋競技（地下鬥技場）</button><button id="casinoEnterPanel">📋 委託與情報面板</button><button id="casinoEnterCancel">取消</button></div></div>
+<div id="casinoEnter" role="dialog" aria-label="進入委託大廳"><h2>📋 進入委託大廳</h2><p>🏟️ 染紋競技入口在地下鬥技場南廊的怪物廄舍：下樓穿過鬥技場，到南廊廄舍互動進入。</p><div class="row"><button id="casinoEnterHall" class="primary">🚪 進入委託大廳</button><button id="casinoEnterArena" type="button">⬇️ 下樓到地下鬥技場</button><button id="casinoEnterPanel">📋 委託與情報面板</button><button id="casinoEnterCancel">取消</button></div></div>
 <div id="bossEnter" role="dialog" aria-label="龍戰選戰場"><h2>🐉 龍戰</h2><p id="bossEnterNote">選戰場：看台有觀眾助威，塔頂無觀眾、水霧噴發、水溝燙腳。</p><div class="row"><button id="bossEnterEasy" class="primary">🏟️ 看台・EASY</button><button id="bossEnterHard">🗼 塔頂・HARD</button><button id="bossEnterCancel">取消</button></div></div>
 <nav class="bar" aria-label="鬥技場機關">
   <button data-gimmick="platform">🛗 中央鐵盤升降</button>
@@ -2076,6 +2076,9 @@ document.querySelector('#casinoEnterCancel').onclick = () => casinoEnterEl.class
 document.querySelector('#casinoEnterPanel').onclick = () => { casinoEnterEl.classList.remove('show'); casinoSys.openPanel(); };
 async function enterCasinoHall() { if (!explore.on) setExplore(true); await hallTeleport([HALL.cx, HALL.cy + 1, HALL.spawnZ], 0, '已進入委託大廳，地下鬥技場入口在西牆', 'hall'); if (cell === 'hall') casinoSys.openPanel(); }
 document.querySelector('#casinoEnterHall').onclick = () => { casinoEnterEl.classList.remove('show'); enterCasinoHall(); };
+document.querySelector('#casinoEnterArena').onclick = () => { casinoEnterEl.classList.remove('show'); if (!explore.on) setExplore(true); enterArena(); };
+// 染紋競技返回：回 F007 主場景也回怪物廄舍（南廊），不回出生點/委託大廳
+if (new URLSearchParams(location.search).get('from') === 'stable') { history.replaceState(null, '', location.pathname); if (!explore.on) setExplore(true); hallTeleport([ARENA.x, ARENA.y + 1, ARENA.z + 41], Math.PI, '🐺 已回怪物廄舍：互動可再進染紋競技，上樓回委託大廳', 'arena'); }
 // 第三階段空間聲景：HRTF 定位（籠門／海浪／歡呼）＋材質腳步＋ogg 分區切歌，失敗靜默降級。
 const soundscape = createSoundscape({ eco: ecoMode });
 // 共用腳步聲試接：?shared-sfx=1 才載入；沙地無對應音檔，沿用合成音。
@@ -3065,7 +3068,7 @@ function nearestInteract() {
     cands.push({ x: 0, z: -31.6, r: 1.8, label: '返回地表', run: () => toggleChamber(false) });
   } else if (cell === 'arena') {
     cands.push({ x: ARENA.x, z: ARENA.z + ARENA.exitZ, r: 2.8, label: '上樓回委託大廳', run: leaveArena });
-    cands.push({ x: ARENA.x, z: ARENA.z + 44.5, r: 3, label: '查看怪物廄舍', run: () => { setStatus('怪物廄舍：鐵柵後的眼睛跟著你走。下一場的鬣犬左後腿有點跛——記下來，判讀勝算時用得上。'); beep(196, .3); } });
+    cands.push({ x: ARENA.x, z: ARENA.z + 44.5, r: 3, label: '🐺 怪物廄舍：潛入染紋競技', run: () => { location.search = '?mode=dye&seed=7&from=stable'; } });
   } else if (cell === 'cellar') {
     cands.push({ x: CELLAR.x, z: CELLAR.z + CELLAR.exitZ, r: 2.6, label: '回到莊園庭院', run: leaveCellar });
     for (const n of CELLAR.notes) cands.push({ x: CELLAR.x + n.x, z: CELLAR.z + n.z, r: 2.2, label: n.label, run: () => { setStatus(n.text); beep(523, .2); } });
@@ -3128,7 +3131,7 @@ function nearestInteract() {
           const tail = en ? ` 📖 Rumours ${rec.count}/${rec.total}${rec.ok ? ' — logged (+40)' : ' — already logged'}.`
             : ` 📖 傳聞紀錄 ${rec.count}/${rec.total}${rec.ok ? '，已登錄（+40）' : '，已有紀錄'}。`;
           setStatus((en ? rum.text_en : rum.text_zh) + tail); beep(392, .22); } });
-      // 山路驛站＋骸骨草原探索點：休息沿用旅店等價機制、調查入發現紀錄；6/6 解鎖 explore +300（只解鎖一次、領取在兌換櫃）
+      // 山路驛站＋骸骨草原探索點：休息沿用旅店等價機制、調查入發現紀錄；6/6 解鎖 explore +300（只解鎖一次、領取在競技積分櫃）
       for (const pt of DISCOVERY_POINTS) cands.push({ x: pt.x, z: pt.z, r: pt.r,
         label: `${pt.label_zh} / ${pt.label_en}`,
         run: () => { const en = window.__F007_MENU__?.lang === 'en';

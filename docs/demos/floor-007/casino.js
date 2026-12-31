@@ -136,7 +136,7 @@ export function createCasino({getChips,onChips,onStatus,grantGear,onBroker,onPre
    <p><button id="cPrediction" type="button">登記預測</button><button id="cTell" type="button">買前搖提示 ${INFO_COST} VC</button><button id="cClose" type="button">關閉</button></p>
    <p id="cMsg">先選一支預測籤，再登記；前搖提示只揭露觀察線索，不改勝率。</p>
    <h3>確定收入（目前可達 ${reachableDeterministic()} VC；完成對應委託後解鎖）</h3>${DETERMINISTIC.map(s=>`<button data-claim="${s.id}">${s.name} +${s.amount}</button>`).join('')}
-   <h3>🕵️ 情報販子</h3><button id="cBroker" type="button">🕵️ 找情報販子</button><h3>兌換櫃</h3>${GEAR.filter(g=>!g.hidden).map(g=>`<button data-gear="${g.id}">${g.name} ${g.price}</button>`).join('')}<p id="cGate">${(owned.has('cloak')||owned.has('cloak_tribra'))&&owned.has('sword')?'✅ 抗火裝集齊，可挑戰火龍。':'未集齊抗火裝，Boss 打不贏。'}</p>`;
+   <h3>🕵️ 情報販子</h3><button id="cBroker" type="button">🕵️ 找情報販子</button><h3>🏆 競技積分櫃</h3>${GEAR.filter(g=>!g.hidden).map(g=>`<button data-gear="${g.id}">${g.name} ${g.price}</button>`).join('')}<p id="cGate">${(owned.has('cloak')||owned.has('cloak_tribra'))&&owned.has('sword')?'✅ 抗火裝集齊，可挑戰火龍。':'未集齊抗火裝，Boss 打不贏。'}</p>`;
    document.body.append(p); let selectedLot=null;
    const msg=t=>{p.querySelector('#cMsg').textContent=t;p.querySelector('#cBal').textContent=chipsNow();onStatus&&onStatus(t);refresh();};
    const refresh=()=>{ p.querySelector('#cBal').textContent=chipsNow();
