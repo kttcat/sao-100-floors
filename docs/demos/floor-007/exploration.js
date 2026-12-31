@@ -4,7 +4,7 @@
 // 狀態只存本層鍵（共用探索存檔定案前不寫入）；已有自製互動/地圖沿用，不另造通用系統。
 
 export const EXPLORE_VIEWPOINT = {
-  id: 'lectio-viewpoint', x: 285, z: 0, r: 3.5,
+  id: 'lectio-viewpoint', x: 292, z: -1, r: 3.5,
   label_zh: '🔭 山城觀景點', label_en: '🔭 Harbour Hill Viewpoint',
 };
 export const EXPLORE_INTEL = {

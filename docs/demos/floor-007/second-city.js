@@ -12,6 +12,8 @@ import { curveRoad } from './road-curve.js';
 import { plainHeightAt, SEA_Y } from './east-plain.js';
 import { addGroundDetail } from './ground-detail.js';
 import { masonryMaterial } from './style-kit.js';
+import { inMega } from './mega-data.js';
+import { KEEP, keepDecks, keepBlocks } from './hill-keep.js'; // 主堡登頂石階
 import { FORGE, HARBOUR_BASTION, bastionDeck, planGate, fortColliders, buildFortress } from './hill-fortress.js'; // 要塞外觀：石屋、主堡、城門、稜堡、鍛造廠
 
 // 本檔所有座標都是「山城區域座標」（中心 255,-205，沿用原數值）；世界座標＝區域座標＋HILL_TOWN。
@@ -990,7 +992,7 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
     // ── 植被 scatter：密度梯度（市集軸密、邊緣疏、留白）、抖動、避路避巷 ──
     const laneTs = CITY2_LANE_TS;
     const clearOf = (x, z, houseD) =>
-      city2RoadInfo(x, z).d > 5.5 && !nearAlley(x, z, .8) &&
+      city2RoadInfo(x, z).d > 5.5 && !nearAlley(x, z, .8) && !inMega(x + HILL_TOWN.dx, z + HILL_TOWN.dz, 5) && Math.hypot(x - 243, z + 252) > 9 &&
       !CITY2_BUILDINGS.some((b) => Math.hypot(x - b.x, z - b.z) < houseD) &&
       !CITY2_STALLS.some((s) => Math.hypot(x - s.x, z - s.z) < 4.5) &&
       Math.hypot(x - CITY2_PORTAL.x, z - CITY2_PORTAL.z) > 9 &&
@@ -1044,9 +1046,8 @@ export function buildSecondCity(THREE, scene, { eco = false, surfaceAt = secondC
     }
     for (const z of [-162, -178]) for (const s of [-1, 1])
       cypress.push({ p: [254 + s * 3.6, groundY(254 + s * 3.6, z) + 2.3, z], s: [1, 1.05, 1] }); // 原讀已拆除天階 stairInfo 回退 y6，絲柏埋地
-    for (let i = 0; i < 6; i++) {
-      const a = i / 6 * Math.PI * 2 + .4;
-      cypress.push({ p: [CITY2_LOOKOUT.x + Math.cos(a) * 7.4, CITY2_LOOKOUT.y + 2.3, CITY2_LOOKOUT.z + Math.sin(a) * 7.4], s: [1, 1.1, 1] });
+    for (const a of [-2.5, -2.05, -1.2, -.75, -.2, .75]) { // 石台外緣；讓開西南側的石階入口
+      cypress.push({ p: [CITY2_LOOKOUT.x + Math.cos(a) * 7.9, CITY2_LOOKOUT.y + 2.3, CITY2_LOOKOUT.z + Math.sin(a) * 7.9], s: [1, 1.1, 1] });
     }
     im(new THREE.ConeGeometry(.62, 4.8, 7), paper(THREE, 0x3f6142), cypress);
     // 灌木＋草叢＋九重葛（牆腳/屋前 accent，配給）
@@ -1202,4 +1203,7 @@ export const HILL_LABOUR = moved(LECTIO_LABOUR);
 export const HILL_FORGE = moved({ ...FORGE, z: FORGE.z + 3.4 }), HILL_GATE = moved(CITY2_GATE), HILL_BASTION = moved({ x: HARBOUR_BASTION.x, z: HARBOUR_BASTION.z - 3, y: HARBOUR_BASTION.y });
 export const hillHeightAt = (x, z) => secondCityHeightAt(x - HX, z - HZ);
 export const hillRoadInfo = (x, z) => city2RoadInfo(x - HX, z - HZ);
+export const HILL_KEEP_TOP = { x: HILL_LOOKOUT.x, z: HILL_LOOKOUT.z, y: CITY2_LOOKOUT.y + KEEP.roof };
+export const hillKeepDecks = (x, z) => keepDecks(x - HILL_LOOKOUT.x, z - HILL_LOOKOUT.z).map((y) => y + CITY2_LOOKOUT.y);
+export const hillKeepBlocks = (x, z, nx, nz, feet) => keepBlocks(x - HILL_LOOKOUT.x, z - HILL_LOOKOUT.z, nx - HILL_LOOKOUT.x, nz - HILL_LOOKOUT.z, feet - CITY2_LOOKOUT.y);
 export const inHillWalkable = (x, z) => inSecondCityWalkable(x - HX, z - HZ);
