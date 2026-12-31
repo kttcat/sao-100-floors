@@ -177,11 +177,13 @@ let burstPts=null,burstT=0;function burst(){const n=90,posArr=new Float32Array(n
 const safeLb=label('🟢 安全區','#8affb0');safeLb.scale.set(3.4,.85,1);safeLb.position.set(0,1.5,OZ-TS*.95);S.add(safeLb);
 const safeBar=new THREE.Mesh(new THREE.BoxGeometry(C.W*TS,.1,.16),new THREE.MeshStandardMaterial({color:0x2fae5f,emissive:0x1a7a3a,emissiveIntensity:1.2}));
 safeBar.position.set(0,.42,OZ-TS*.55);S.add(safeBar);
-const day={bg:new THREE.Color(0x0c0508),hemi:.7,sun:1.3},night={bg:new THREE.Color(0x05020a),hemi:.25,sun:.3};
+// 潛行氛圍：R1 昏暗→R2 更暗→決賽最暗（聚光燈異常照明主導）
+const ROUNDPAL=[{bg:new THREE.Color(0x0a0407),hemi:.42,sun:.75},{bg:new THREE.Color(0x07030a),hemi:.28,sun:.45},{bg:new THREE.Color(0x030108),hemi:.16,sun:.22}];
+const day=ROUNDPAL[0],night=ROUNDPAL[2];
 let targets=new Map();
 function sync3d(){
-  const night3=run.phase==='battle'&&run.round===2;const P=night3?night:day;
-  S.background.copy(P.bg);S.fog.color.copy(P.bg);hemi.intensity=P.hemi;sun.intensity=P.sun;
+  const night3=run.phase==='battle'&&run.round===2;const P=ROUNDPAL[Math.min(2,run.round)];
+  S.background.copy(P.bg);S.fog.color.copy(P.bg);hemi.intensity=P.hemi;sun.intensity=P.sun;chL.intensity=[26,34,46][Math.min(2,run.round)];
   const inBattle=['battle','clear','end'].includes(run.phase);
   const its=C.intents(s);
   tiles.forEach(t=>{const {x,y}=t.userData;let col=y===0?0x2fae5f:((x+y)%2?0x5a3a26:0x7a5236);
