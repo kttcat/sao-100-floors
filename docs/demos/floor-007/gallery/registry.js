@@ -35,6 +35,25 @@ export const entities = [
   { id: 'faction-volupta', slug: 'volupta-hosts', type: 'faction', name: 'Volupta 主持者', region: 'volupta', links: ['region-volupta'] },
 ];
 
+// Universe/Map 已驗結構對照（2026-12-31 live 檢查）：
+// Universe 13 regions、174 champions、region filter 14 buckets（含 Runeterra pseudo-region 21）合計 174，Explore 首渲染 40 cards。
+// Region: slug/name/epithet/crest/hero/overview/ordered modules/champion list/related regions。
+// Champion: slug/name/epithet/primary region/bio/quote/biography/color-story/related champions。
+// affiliation many-to-many 與 primary region 分開存。
+// Map: canvas/WebGL SPA，zoom LOD region crests→capitals→minor locations→event diamonds；
+// location panel: parent region/related champions/Government-Magic-Technology-Environment enum/featured[] category+slides[]；
+// Collections 是 curated ordered path。Map 缺點 URL 不變無 deep-link，F007 改進把 location slug+zoom 放 URL。
+// F007 借：zoom LOD、location panel schema、collections 旅程、stable slug routing、module sections、Explore feed、many-to-many affiliation、instant search。
+export const entitySchema = {
+  types: ['place', 'npc', 'region', 'faction', 'event', 'story'],
+  common: ['id', 'slug', 'name', 'epithet', 'region', 'faction', 'links', 'modules'],
+  affiliation: 'many-to-many + primaryRegion separate',
+  locationPanel: ['parentRegion', 'relatedNpcs', 'government', 'magic', 'technology', 'environment', 'featured'],
+  zoomLod: ['region-crests', 'capitals', 'minor-locations', 'event-diamonds'],
+  routing: '/{locale}/{type}/{slug}/ + map ?loc={slug}&zoom={level}',
+  collections: 'curated ordered path (info journey)',
+};
+
 // 預設建造器：動態 import 上游模組。回傳 { group, update? }。
 export async function defaultBuild(THREE, entry, form) {
   if (entry.id === 'hall') {
