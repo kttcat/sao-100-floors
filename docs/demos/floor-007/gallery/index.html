@@ -17,7 +17,7 @@
   button:disabled { opacity: .45; cursor: default; }
   #tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
   #view { flex: 1; width: 100%; min-height: 0; touch-action: none; display: block; }
-  footer { padding: 6px 14px 10px; color: #7e90a8; font-size: 12px; }
+  #searchbar{display:flex;gap:6px;padding:0 14px 8px} #search{flex:1;min-height:36px;border-radius:8px;border:1px solid #35465e;background:#1d2735;color:inherit;padding:0 10px} #region{min-height:36px;border-radius:8px;background:#1d2735;color:inherit} #detail{padding:0 14px 8px;color:#c7d6ea;font-size:13px;line-height:1.6} footer { padding: 6px 14px 10px; color: #7e90a8; font-size: 12px; }
   a { color: #9fc6f2; }
 </style>
   <meta name="description" content="SAO 100 Floors 第 7 層「常夏賭場與怪物鬥技場（萊克西奧／沃爾普塔）」互動體驗分頁（層主：@kttcat）——常夏海濱與草原、圓形主街區、賭場都市、怪物鬥技場、雙路線通往迷宮塔。" />
@@ -41,7 +41,10 @@
   <span id="stats"></span>
   <span id="msg"></span>
 </header>
+<div id="searchbar"><input id="search" type="search" placeholder="搜尋 slug／名稱／地區" aria-label="搜尋圖鑑">
+<select id="region" aria-label="地區篩選"><option value="">全部地區</option><option value="lectio">Lectio</option><option value="volupta">Volupta</option><option value="verdian-plains">韋爾迪亞草原</option></select></div>
 <nav id="list" aria-label="素材清單"></nav>
+<section id="detail" aria-label="條目詳情"></section>
 <div id="tools">
   <button id="form">造型：一般</button>
   <button id="clip" aria-pressed="false">剖面（切屋頂）</button>
