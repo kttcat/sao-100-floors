@@ -18,7 +18,7 @@ export function arenaBlocked(lx, lz, pad = 0, solids = []) {
 export function buildArenaShell(THREE, root, G, { eco = false } = {}) {
   const group = new THREE.Group(); group.name = 'arena-shell'; root.add(group);
   const iron = new THREE.MeshStandardMaterial({ color: 0x2a2224, roughness: .36, metalness: .8, envMap: G.env, envMapIntensity: .7 });
-  const K = createStyleKit(THREE, group, { ...G.all, iron }), O = { x: 0, y: 0, z: 0, ry: 0 };
+  const K = createStyleKit(THREE, group, { ...G.all, iron }, { eco }), O = { x: 0, y: 0, z: 0, ry: 0 };
   const solid = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; m.castShadow = false; group.add(m); return m; };
   const uvScale = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
   const on = (r, a, y = 0) => ({ x: Math.cos(a) * r, y, z: Math.sin(a) * r, ry: Math.atan2(-Math.cos(a), -Math.sin(a)) }); // 正面朝圓心

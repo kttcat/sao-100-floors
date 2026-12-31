@@ -310,9 +310,9 @@ export function buildPalms(THREE, mat, mesh, scene) {
 // 海面：分段波浪頂點＋波光貼圖捲動＋岸邊白浪＋閃光點。
 // 海面範圍（世界座標）：南岸、河口、山城岬角與東港灣同一片海
 export const SEA_RECT = { x0: -480, z0: 60, w: 960, d: 420 };
-export function buildSea(THREE, mat, mesh, scene, { depthMap }) {
+export function buildSea(THREE, mat, mesh, scene, { depthMap, eco = false }) {
   const R = SEA_RECT, cz = R.z0 + R.d / 2;
-  const geo = new THREE.PlaneGeometry(R.w, R.d, 150, 66);
+  const geo = new THREE.PlaneGeometry(R.w, R.d, eco ? 80 : 150, eco ? 36 : 66);
   geo.rotateX(-Math.PI / 2);
   { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * R.w / 440, uv.getY(i) * R.d / 190); } // 貼圖密度維持原尺度
   // GPU 海面：vertex shader 位移＋解析法線，CPU 不再逐幀改 2,117 頂點與 computeVertexNormals。

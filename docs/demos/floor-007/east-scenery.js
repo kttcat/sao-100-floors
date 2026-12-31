@@ -126,7 +126,7 @@ export function buildEastLand(THREE, scene, world, { eco = false } = {}) {
     for (const [cx, hw] of [[-7.4, 2.7], [0, 3.6], [7.4, 2.7]]) { // 拱券：起拱線在水面上一點
       const crown = cx ? -.95 : -.72, spring = Math.min(water - b.y + .35, crown - .8), hole = new THREE.Path(); hole.moveTo(cx - hw, foot + .01); hole.lineTo(cx + hw, foot + .01); hole.lineTo(cx + hw, spring);
       hole.absellipse(cx, spring, hw, crown - spring, 0, Math.PI, false); hole.lineTo(cx - hw, foot + .01); sh.holes.push(hole); }
-    const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: 14 }); g.translate(0, 0, -w / 2);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: eco ? 8 : 14 }); g.translate(0, 0, -w / 2);
     const m = new THREE.Mesh(g, addGroundDetail(THREE, new THREE.MeshStandardMaterial({ color: 0xd6d0c1, roughness: .92 }), { key: 'bridge' })); m.position.set(b.x, b.y, b.z); m.rotation.y = ang; m.castShadow = m.receiveShadow = true; m.name = 'bridge-' + r.id; group.add(m);
     const loc = (u, y, v) => [b.x + u * Math.cos(ang) + v * Math.sin(ang), b.y + y, b.z - u * Math.sin(ang) + v * Math.cos(ang)];
     // 欄杆沿真實路心放，路微彎也不會切進路面
@@ -160,9 +160,9 @@ export function buildEastLand(THREE, scene, world, { eco = false } = {}) {
   for (const p of plants.bush) crowns.push({ p: [p.x, p.y + .3 * p.s, p.z], ry: p.r, s: [.95 * p.s, .58 * p.s, .95 * p.s], c: p.k > .88 ? 0xb98aa8 : [0x7f9455, 0x6b8549, 0x94a263][Math.floor(p.k * 3)] }); // 少量薰衣草紫
   for (const p of plants.tuft) blades.push({ p: [p.x, p.y + .2 * p.s, p.z], ry: p.r, s: [.8 * p.s, .62 * p.s, .8 * p.s], c: riverInfo(p.x, p.z).d < 14 ? 0x86a552 : [0xb3ae68, 0x9fae62, 0xc6b873][Math.floor(p.k * 3)] });
   for (const p of plants.rock) rocks.push({ p: [p.x, p.y + .12 * p.s, p.z], ry: p.r, rz: p.k * .6, s: [p.s, p.s * .6, p.s * .8], c: [0xc9c3b4, 0xb7b0a1, 0xd6d0c2][Math.floor(p.k * 3)] });
-  im(new THREE.CylinderGeometry(.7, 1, 1, 6), trunkMat, trunks);
-  { const g = new THREE.IcosahedronGeometry(1, eco ? 1 : 2), p = g.attributes.position; g.computeVertexNormals(); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + .13 * Math.sin(x * 5 + y * 3) * Math.sin(z * 5.5 + 1) + .07 * Math.sin(y * 9 + x * 4); g.attributes.normal.setXYZ(i, x, y, z); p.setXYZ(i, x * n, y * n, z * n); } im(g, leaf, crowns); } // 葉團起伏，法線維持球面
-  im(new THREE.LatheGeometry([[0, -.5], [.5, -.48], [.85, -.36], [1, -.2], [.88, .04], [.58, .28], [.26, .43], [0, .5]].map(([r, y]) => new THREE.Vector2(r, y)), 8), leaf, cones); // 紡錘形絲柏
+  im(new THREE.CylinderGeometry(.7, 1, 1, eco ? 5 : 6), trunkMat, trunks);
+  { const g = new THREE.IcosahedronGeometry(1, eco ? 0 : 2), p = g.attributes.position; g.computeVertexNormals(); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + .13 * Math.sin(x * 5 + y * 3) * Math.sin(z * 5.5 + 1) + .07 * Math.sin(y * 9 + x * 4); g.attributes.normal.setXYZ(i, x, y, z); p.setXYZ(i, x * n, y * n, z * n); } im(g, leaf, crowns); } // 葉團起伏，法線維持球面
+  im(new THREE.LatheGeometry([[0, -.5], [.5, -.48], [.85, -.36], [1, -.2], [.88, .04], [.58, .28], [.26, .43], [0, .5]].map(([r, y]) => new THREE.Vector2(r, y)), eco ? 5 : 8), leaf, cones); // 紡錘形絲柏
   im(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .95, flatShading: true }), rocks);
   { const b = new THREE.BufferGeometry(), v = []; for (let i = 0; i < 6; i++) { const a = i * 1.047, c = Math.cos(a), s = Math.sin(a); v.push(c * .1 - s * .06, -.3, s * .1 + c * .06, c * .1 + s * .06, -.3, s * .1 - c * .06, c * .42, .55 + (i % 2) * .3, s * .42); }
     b.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); b.computeVertexNormals(); const m = leaf.clone(); m.side = THREE.DoubleSide; m.onBeforeCompile = leaf.onBeforeCompile; im(b, m, blades, false);

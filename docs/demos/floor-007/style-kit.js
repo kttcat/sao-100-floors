@@ -32,15 +32,15 @@ export function styleShapes(THREE, lo = false) { // lo：省電檔與手機的�
   return {
     box: () => new THREE.BoxGeometry(1, 1, 1),
     pane: () => new THREE.PlaneGeometry(1, 1),
-    cyl: () => new THREE.CylinderGeometry(1, 1, 1, lo ? 9 : 14).translate(0, .5, 0), // base
-    drum: () => new THREE.CylinderGeometry(1, 1, 1, 28).translate(0, .5, 0), // base，大圓塔
-    taper: () => new THREE.CylinderGeometry(.86, 1.08, 1, 24).translate(0, .5, 0), // base，收分塔身
-    cone: () => new THREE.ConeGeometry(1, 1, 16).translate(0, .5, 0), // base
+    cyl: () => new THREE.CylinderGeometry(1, 1, 1, lo ? 5 : 14).translate(0, .5, 0), // base
+    drum: () => new THREE.CylinderGeometry(1, 1, 1, lo ? 8 : 28).translate(0, .5, 0), // base，大圓塔
+    taper: () => new THREE.CylinderGeometry(.86, 1.08, 1, lo ? 8 : 24).translate(0, .5, 0), // base，收分塔身
+    cone: () => new THREE.ConeGeometry(1, 1, lo ? 7 : 16).translate(0, .5, 0), // base
     pyr: () => new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).translate(0, .5, 0), // base，方錐
-    ball: () => (lo ? new THREE.SphereGeometry(1, 8, 6) : new THREE.SphereGeometry(1, 12, 9)),
-    dome: () => new THREE.SphereGeometry(1, 24, 10, 0, TAU, 0, Math.PI / 2), // base
-    ribs: () => fuse(THREE, Array.from({ length: 8 }, (_, i) => new THREE.TorusGeometry(1.01, .035, lo ? 3 : 4, lo ? 7 : 12, Math.PI / 2).rotateY(i / 8 * TAU))), // 圓頂金肋
-    ring: () => new THREE.TorusGeometry(1, .07, lo ? 4 : 6, lo ? 28 : 40).rotateX(Math.PI / 2),
+    ball: () => (lo ? new THREE.SphereGeometry(1, 6, 4) : new THREE.SphereGeometry(1, 12, 9)),
+    dome: () => new THREE.SphereGeometry(1, lo ? 8 : 24, lo ? 4 : 10, 0, TAU, 0, Math.PI / 2), // base
+    ribs: () => fuse(THREE, Array.from({ length: 8 }, (_, i) => new THREE.TorusGeometry(1.01, .035, lo ? 3 : 4, lo ? 5 : 12, Math.PI / 2).rotateY(i / 8 * TAU))), // 圓頂金肋
+    ring: () => new THREE.TorusGeometry(1, .07, lo ? 3 : 6, lo ? 10 : 40).rotateX(Math.PI / 2),
     prism: () => solid([[-.5, 0, .5], [.5, 0, .5], [.5, 1, 0], [-.5, 1, 0], [.5, 0, -.5], [-.5, 0, -.5]], [[0, 1, 2], [0, 2, 3], [4, 5, 3], [4, 3, 2], [1, 4, 2], [5, 0, 3]]), // base，屋脊沿 x
     gable: () => solid([[-.5, 0, .5], [.5, 0, .5], [0, 1, .5], [-.5, 0, -.5], [.5, 0, -.5], [0, 1, -.5]], [[0, 1, 2], [4, 3, 5], [1, 4, 5], [1, 5, 2], [3, 0, 2], [3, 2, 5]]), // base，三角山花朝 z
     mansard: () => { // base，曲線折面屋頂：下段陡、上段緩
@@ -48,48 +48,48 @@ export function styleShapes(THREE, lo = false) { // lo：省電檔與手機的�
       for (let i = 1; i < L.length; i++) for (const [ax, az, bx, bz] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]]) { const [r0, y0] = L[i - 1], [r1, y1] = L[i], o = P.length / 3; P.push(ax * r0, y0, az * r0, bx * r0, y0, bz * r0, bx * r1, y1, bz * r1, ax * r1, y1, az * r1); I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
       const o = P.length / 3, r = .39; P.push(-r, 1, r, r, 1, r, r, 1, -r, -r, 1, -r); I.push(o, o + 1, o + 2, o, o + 2, o + 3);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const f = g.toNonIndexed(); f.computeVertexNormals(); return f; },
-    column: () => lathe([[.62, 0], [.62, .025], [.55, .045], [.5, .06], [.49, .3], [.45, .7], [.41, .9], [.48, .915], [.42, .93], [.58, .975], [.6, 1], [0, 1]], lo ? 8 : 14), // base，含柱礎柱頭，半徑約 .5
-    baluster: () => lathe([[.5, 0], [.5, .1], [.26, .16], [.52, .36], [.3, .62], [.2, .8], [.48, .9], [.48, 1], [0, 1]], 7), // base
-    balusterLo: () => new THREE.LatheGeometry([[.42, 0], [.2, .14], [.46, .38], [.18, .8], [.44, 1]].map(([r, y]) => new THREE.Vector2(r, y)), 5), // base，屋頂與遠處用
-    urn: () => lathe([[.3, 0], [.3, .06], [.12, .14], [.16, .2], [.42, .46], [.46, .62], [.3, .74], [.36, .8], [.12, .9], [0, 1]], lo ? 6 : 8), // base
-    finial: () => lathe([[.34, 0], [.34, .1], [.14, .2], [.3, .42], [.12, .62], [.05, .8], [0, 1]], 8), // base
+    column: () => lathe([[.62, 0], [.62, .025], [.55, .045], [.5, .06], [.49, .3], [.45, .7], [.41, .9], [.48, .915], [.42, .93], [.58, .975], [.6, 1], [0, 1]], lo ? 5 : 14), // base，含柱礎柱頭，半徑約 .5
+    baluster: () => lathe([[.5, 0], [.5, .1], [.26, .16], [.52, .36], [.3, .62], [.2, .8], [.48, .9], [.48, 1], [0, 1]], lo ? 4 : 7), // base
+    balusterLo: () => new THREE.LatheGeometry([[.42, 0], [.2, .14], [.46, .38], [.18, .8], [.44, 1]].map(([r, y]) => new THREE.Vector2(r, y)), lo ? 3 : 5), // base，屋頂與遠處用
+    urn: () => lathe([[.3, 0], [.3, .06], [.12, .14], [.16, .2], [.42, .46], [.46, .62], [.3, .74], [.36, .8], [.12, .9], [0, 1]], lo ? 4 : 8), // base
+    finial: () => lathe([[.34, 0], [.34, .1], [.14, .2], [.3, .42], [.12, .62], [.05, .8], [0, 1]], lo ? 4 : 8), // base
     statue: () => fuse(THREE, [ // base：披袍立像，高 1
-      lathe([[.21, 0], [.2, .06], [.16, .3], [.13, .5], [.16, .66], [.15, .78], [.05, .83], [0, .84]], 9).scale(1, 1, .78), new THREE.SphereGeometry(.066, 8, 7).translate(.012, .905, .012),
+      lathe([[.21, 0], [.2, .06], [.16, .3], [.13, .5], [.16, .66], [.15, .78], [.05, .83], [0, .84]], lo ? 5 : 9).scale(1, 1, .78), new THREE.SphereGeometry(.066, 8, 7).translate(.012, .905, .012),
       new THREE.CylinderGeometry(.03, .04, .34, 6).rotateZ(-.95).translate(.22, .78, .03), new THREE.CylinderGeometry(.034, .04, .3, 6).rotateZ(.3).rotateX(-.35).translate(-.16, .6, .07),
       new THREE.SphereGeometry(.15, 7, 6).scale(.8, 1.5, .5).translate(-.06, .42, -.1)]),
-    arch: () => slab((s) => { s.absarc(0, 0, 1, 0, Math.PI, false); s.absarc(0, 0, .82, Math.PI, 0, true); }, 1, lo ? 7 : 14), // 半圓拱圈，外徑 1
+    arch: () => slab((s) => { s.absarc(0, 0, 1, 0, Math.PI, false); s.absarc(0, 0, .82, Math.PI, 0, true); }, 1, lo ? 6 : 14), // 半圓拱圈，外徑 1
     ogive: () => slab((s) => { // 尖拱圈：兩弧交於 (0,1.35)
-      const N = 9, arc = (k) => Array.from({ length: N + 1 }, (_, i) => { const t = i / N; return [k * (1 - t * t * .42 - t * .58), 1.35 * k * Math.sin(t * Math.PI / 2) ** .92]; });
+      const N = lo ? 5 : 9, arc = (k) => Array.from({ length: N + 1 }, (_, i) => { const t = i / N; return [k * (1 - t * t * .42 - t * .58), 1.35 * k * Math.sin(t * Math.PI / 2) ** .92]; });
       const o = arc(1), n = arc(.8); s.moveTo(...o[0]); for (const p of o.slice(1)) s.lineTo(...p); for (const p of o.slice(0, -1).reverse()) s.lineTo(-p[0], p[1]); for (const p of n) s.lineTo(-p[0], p[1]); for (const p of n.slice(0, -1).reverse()) s.lineTo(...p); }, 1),
-    lancet: () => new THREE.ShapeGeometry((() => { const s = new THREE.Shape(); s.moveTo(-.5, 0); s.lineTo(.5, 0); s.lineTo(.5, .55); s.quadraticCurveTo(.46, .84, 0, 1); s.quadraticCurveTo(-.46, .84, -.5, .55); return s; })(), 6), // base，尖拱窗面
-    roundPane: () => new THREE.ShapeGeometry((() => { const s = new THREE.Shape(); s.moveTo(-.5, 0); s.lineTo(.5, 0); s.lineTo(.5, .7); s.absellipse(0, .7, .5, .3, 0, Math.PI, false); return s; })(), 10), // base，圓拱窗面
-    arcade: () => slab((s) => { s.moveTo(-.5, 0); s.lineTo(-.5, 1); s.lineTo(.5, 1); s.lineTo(.5, 0); s.lineTo(.36, 0); s.lineTo(.36, .58); s.absellipse(0, .58, .36, .3, 0, Math.PI, false); s.lineTo(-.36, 0); }, 1, 12), // base，開圓拱的牆片
-    volute: () => { const b = [...Array.from({ length: 7 }, (_, i) => { const t = i / 6; return [-.5 + t * .62, .02 + .62 * t * t, .1 - .02 * t]; }), ...curl(.12, .82, .2, .05, -1.1, 1.25, .075, lo ? 6 : 14)]; if (lo) b.splice(1, 1), b.splice(2, 1), b.splice(3, 1); return fuse(THREE, [ribbon(THREE, b, 1), ribbon(THREE, curl(-.5, .16, .16, .04, -1.57, -1.1, .06, lo ? 4 : 9), 1)]); }, // base：渦卷扶壁
-    broken: () => { const half = ribbon(THREE, [[-1, 0, .06], [-.82, .05, .07], [-.62, .2, .075], [-.46, .42, .075], ...curl(-.36, .5, .17, .035, 2.8, -1.15, .07, 12)], 1); return fuse(THREE, [half, mirror(THREE, half)]); }, // base：破山花
-    segment: () => slab((s) => { s.moveTo(-1, 0); s.quadraticCurveTo(0, .78, 1, 0); s.lineTo(.8, 0); s.quadraticCurveTo(0, .54, -.8, 0); }, 1, 10), // base：弧形山花
+    lancet: () => new THREE.ShapeGeometry((() => { const s = new THREE.Shape(); s.moveTo(-.5, 0); s.lineTo(.5, 0); s.lineTo(.5, .55); s.quadraticCurveTo(.46, .84, 0, 1); s.quadraticCurveTo(-.46, .84, -.5, .55); return s; })(), lo ? 4 : 6), // base，尖拱窗面
+    roundPane: () => new THREE.ShapeGeometry((() => { const s = new THREE.Shape(); s.moveTo(-.5, 0); s.lineTo(.5, 0); s.lineTo(.5, .7); s.absellipse(0, .7, .5, .3, 0, Math.PI, false); return s; })(), lo ? 6 : 10), // base，圓拱窗面
+    arcade: () => slab((s) => { s.moveTo(-.5, 0); s.lineTo(-.5, 1); s.lineTo(.5, 1); s.lineTo(.5, 0); s.lineTo(.36, 0); s.lineTo(.36, .58); s.absellipse(0, .58, .36, .3, 0, Math.PI, false); s.lineTo(-.36, 0); }, 1, lo ? 5 : 12), // base，開圓拱的牆片
+    volute: () => { const b = [...Array.from({ length: 7 }, (_, i) => { const t = i / 6; return [-.5 + t * .62, .02 + .62 * t * t, .1 - .02 * t]; }), ...curl(.12, .82, .2, .05, -1.1, 1.25, .075, lo ? 4 : 14)]; if (lo) b.splice(1, 1), b.splice(2, 1), b.splice(3, 1); return fuse(THREE, [ribbon(THREE, b, 1), ribbon(THREE, curl(-.5, .16, .16, .04, -1.57, -1.1, .06, lo ? 4 : 9), 1)]); }, // base：渦卷扶壁
+    broken: () => { const half = ribbon(THREE, [[-1, 0, .06], [-.82, .05, .07], [-.62, .2, .075], [-.46, .42, .075], ...curl(-.36, .5, .17, .035, 2.8, -1.15, .07, lo ? 7 : 12)], 1); return fuse(THREE, [half, mirror(THREE, half)]); }, // base：破山花
+    segment: () => slab((s) => { s.moveTo(-1, 0); s.quadraticCurveTo(0, .78, 1, 0); s.lineTo(.8, 0); s.quadraticCurveTo(0, .54, -.8, 0); }, 1, lo ? 6 : 10), // base：弧形山花
     shell: () => { // base：扇貝，朝 +z
-      const n = lo ? 8 : 14, P = [], I = []; P.push(0, 0, .1); for (let i = 0; i <= n; i++) { const a = Math.PI * (.06 + .88 * i / n), up = i % 2, r = up ? 1 : .9; P.push(Math.cos(a) * r * .55, Math.sin(a) * r * .55, up ? .34 : .16, Math.cos(a) * r, Math.sin(a) * r, up ? .16 : .02); }
+      const n = lo ? 6 : 14, P = [], I = []; P.push(0, 0, .1); for (let i = 0; i <= n; i++) { const a = Math.PI * (.06 + .88 * i / n), up = i % 2, r = up ? 1 : .9; P.push(Math.cos(a) * r * .55, Math.sin(a) * r * .55, up ? .34 : .16, Math.cos(a) * r, Math.sin(a) * r, up ? .16 : .02); }
       for (let i = 0; i < n; i++) { const a = 1 + i * 2; I.push(0, a, a + 2, a, a + 1, a + 3, a, a + 3, a + 2); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const f = g.toNonIndexed(); f.computeVertexNormals(); if (lo) return fuse(THREE, [f, new THREE.OctahedronGeometry(.17).translate(0, .02, .12)]); return fuse(THREE, [f, new THREE.SphereGeometry(.16, 7, 6).translate(0, .02, .12), ribbon(THREE, curl(-.24, -.04, .24, .04, 0, -1.2, .06, 9), .2), ribbon(THREE, curl(.24, -.04, .24, .04, Math.PI, 1.2, .06, 9), .2)]); },
     rocaille: () => fuse(THREE, [ // 不對稱貝殼渦卷：左高右低，洛可可的招牌
-      ribbon(THREE, [[-1, -.12, .04], [-.7, .1, .07], [-.35, .42, .085], ...curl(-.14, .62, .26, .04, 2.5, -1.2, .08, lo ? 7 : 12)], .5), ribbon(THREE, [[1, -.2, .035], [.72, -.06, .06], [.4, .1, .075], ...curl(.24, .24, .2, .04, .6, 1.2, .065, lo ? 6 : 11)], .5),
-      ribbon(THREE, [[-.62, .14, .03], [-.66, .42, .05], [-.5, .66, .02]], .3), ...(lo ? [] : [ribbon(THREE, [[.52, .06, .03], [.66, .28, .045], [.56, .46, .02]], .3)]), lo ? new THREE.OctahedronGeometry(.14).translate(.02, .2, .1) : new THREE.SphereGeometry(.13, 8, 6).translate(.02, .2, .1)]),
+      ribbon(THREE, [[-1, -.12, .04], [-.7, .1, .07], [-.35, .42, .085], ...curl(-.14, .62, .26, .04, 2.5, -1.2, .08, lo ? 5 : 12)], .5), ribbon(THREE, [[1, -.2, .035], [.72, -.06, .06], [.4, .1, .075], ...curl(.24, .24, .2, .04, .6, 1.2, .065, lo ? 4 : 11)], .5),
+      ...(lo ? [] : [ribbon(THREE, [[-.62, .14, .03], [-.66, .42, .05], [-.5, .66, .02]], .3)]), ...(lo ? [] : [ribbon(THREE, [[.52, .06, .03], [.66, .28, .045], [.56, .46, .02]], .3)]), lo ? new THREE.OctahedronGeometry(.14).translate(.02, .2, .1) : new THREE.SphereGeometry(.13, 8, 6).translate(.02, .2, .1)]),
     bombe: () => { // base：鵝胸鐵欄，寬 1 高 1，肚子朝 +z
       const prof = [[0, 0], [.16, .1], [.3, .3], [.24, .52], [.08, .76], [.05, 1]], P = [], I = [], w = .016;
-      for (let i = 0; i <= 8; i++) { const x = -.48 + i * .12; prof.forEach(([z, y], k) => { const o = P.length / 3; P.push(x - w, y, z, x + w, y, z); if (k) I.push(o - 2, o - 1, o + 1, o - 2, o + 1, o); }); }
+      for (let i = 0; i <= (lo ? 4 : 8); i++) { const x = -.48 + i * (lo ? .24 : .12); prof.forEach(([z, y], k) => { const o = P.length / 3; P.push(x - w, y, z, x + w, y, z); if (k) I.push(o - 2, o - 1, o + 1, o - 2, o + 1, o); }); }
       for (const [z, y] of [[.05, 1], [.29, .34], [0, .03]]) { const o = P.length / 3; P.push(-.5, y - .03, z, .5, y - .03, z, .5, y + .03, z, -.5, y + .03, z); I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; },
-    swag: () => { const g = ribbon(THREE, Array.from({ length: 9 }, (_, i) => { const t = i / 8 * 2 - 1; return [t * .5, -.5 * (1 - t * t), .06 + .1 * (1 - t * t)]; }), .16); return g; },
+    swag: () => { const g = ribbon(THREE, Array.from({ length: lo ? 5 : 9 }, (_, i) => { const t = i / (lo ? 4 : 8) * 2 - 1; return [t * .5, -.5 * (1 - t * t), .06 + .1 * (1 - t * t)]; }), .16); return g; },
     drape: () => { // 布幔：寬 1 高 1（頂在 0），直褶
-      const n = 16, P = [], I = []; for (let i = 0; i <= n; i++) { const x = i / n - .5, z = .05 * Math.cos(i * Math.PI); P.push(x, 0, z, x * .94, -1, z * 1.6); if (i) { const o = i * 2; I.push(o - 2, o - 1, o + 1, o - 2, o + 1, o); } }
+      const n = lo ? 8 : 16, P = [], I = []; for (let i = 0; i <= n; i++) { const x = i / n - .5, z = .05 * Math.cos(i * Math.PI); P.push(x, 0, z, x * .94, -1, z * 1.6); if (i) { const o = i * 2; I.push(o - 2, o - 1, o + 1, o - 2, o + 1, o); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const f = g.toNonIndexed(); f.computeVertexNormals(); return f; },
     leaf: () => new THREE.IcosahedronGeometry(1, lo ? 0 : 1),
-    cypress: () => lathe([[0, 0], [.55, .05], [.62, .2], [.48, .55], [.22, .85], [0, 1]], 8), // base
+    cypress: () => lathe([[0, 0], [.55, .05], [.62, .2], [.48, .55], [.22, .85], [0, 1]], lo ? 5 : 8), // base
   };
 }
 
 // 細雕件離鏡頭太遠就不畫：每個 kit 把小件收在 detail 群組，鏡頭離該區外緣超過 reach 公尺即關閉（留 12m 緩衝防閃爍）。
-const DETAIL = new Set(['shell', 'rocaille', 'volute', 'swag', 'bombe', 'broken', 'balusterLo', 'baluster', 'finial', 'urn', 'ogive', 'segment', 'arch', 'ribs', 'leaf', 'drape', 'ring']);
+const DETAIL = new Set(['shell', 'rocaille', 'volute', 'swag', 'bombe', 'broken', 'balusterLo', 'baluster', 'finial', 'urn', 'ogive', 'segment', 'arch', 'ribs', 'leaf', 'drape', 'ring', 'statue', 'arcade', 'lancet', 'roundPane', 'cypress']);
 const gates = [];
 // 合併網格用的材質：複製一份開頂點色；自發光材質維持原件，閃爍動畫才接得到
 const tintedOf = new WeakMap();
@@ -108,7 +108,7 @@ export function createStyleKit(THREE, group, mats, { eco = false } = {}) {
       l.push({ p: at(b, ...off), s: size, c: color, ry: (b.ry || 0) + ry, rx, rz });
     },
     /** 直線欄杆：矮柱＋壓頂＋墩柱，a、b 為 [x,y,z]。 */
-    balustrade(mat, a, b, { h = .95, gap = .42, pier = 4.2, color = 0xffffff, urn = null, urnColor = color, r = .3, lo = false } = {}) {
+    balustrade(mat, a, b, { h = .95, gap = eco ? 1.0 : .42, pier = 4.2, color = 0xffffff, urn = null, urnColor = color, r = .3, lo = false } = {}) {
       const len = Math.hypot(b[0] - a[0], b[2] - a[2]); if (len < .3) return;
       const ry = Math.atan2(-(b[2] - a[2]), b[0] - a[0]), o = { x: 0, y: 0, z: 0, ry: 0 }, L = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
       const m = L(.5), tilt = Math.atan2(b[1] - a[1], len), hyp = Math.hypot(len, b[1] - a[1]), n = Math.max(2, Math.round(len / gap)), k = Math.max(1, Math.round(len / pier));
@@ -130,10 +130,10 @@ export function createStyleKit(THREE, group, mats, { eco = false } = {}) {
           for (let i = 0; i < gp.count; i++) { const w = (o + i) * 3; v.fromBufferAttribute(gp, i).applyMatrix4(dummy.matrix); P[w] = v.x; P[w + 1] = v.y; P[w + 2] = v.z; v.fromBufferAttribute(gn, i).applyMatrix3(nm).normalize(); N[w] = v.x; N[w + 1] = v.y; N[w + 2] = v.z; C[w] = col.r; C[w + 1] = col.g; C[w + 2] = col.b; }
           const n = gi ? gi.count : gp.count; for (let i = 0; i < n; i += 3) { const a = gi ? gi.getX(i) : i, e = gi ? gi.getX(i + 1) : i + 1, f = gi ? gi.getX(i + 2) : i + 2; I[q++] = o + a; I[q++] = o + (flip ? f : e); I[q++] = o + (flip ? e : f); } o += gp.count; } }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
-        const m = new THREE.Mesh(g, tinted(mats[b.mat])); m.castShadow = cast && !b.slim && !mats[b.mat].transparent; m.receiveShadow = receive; m.name = 'style-baked-' + b.mat; m.matrixAutoUpdate = false; m.userData.noMerge = true;
+        const m = new THREE.Mesh(g, tinted(mats[b.mat])); m.castShadow = cast && !b.slim && !mats[b.mat].transparent && !(eco && ['gold', 'pearl', 'glass', 'iron', 'stucco', 'figure'].includes(b.mat)); // eco 只留主體材質投陰影 m.receiveShadow = receive; m.name = 'style-baked-' + b.mat; m.matrixAutoUpdate = false; m.userData.noMerge = true;
         if (b.fine && !detail) { detail = new THREE.Group(); detail.name = 'style-detail'; group.add(detail); } (b.fine ? detail : group).add(m); calls++;
       }
-      if (detail) { group.updateWorldMatrix(true, false); const e = group.matrixWorld.elements; gates.push({ node: detail, x: (lo[0] + hi[0]) / 2 + e[12], z: (lo[1] + hi[1]) / 2 + e[14], r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) / 2, reach }); }
+      if (detail) { group.updateWorldMatrix(true, false); const e = group.matrixWorld.elements; gates.push({ node: detail, x: (lo[0] + hi[0]) / 2 + e[12], z: (lo[1] + hi[1]) / 2 + e[14], r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) / 2, reach: eco ? reach * .18 : reach }); }
       for (const k in geos) geos[k].dispose(); lists.clear(); return calls;
     },
     flush({ reach = 0, noShadow = ['pane', 'roundPane', 'lancet', 'baluster', 'balusterLo', 'bombe', 'swag'], receive = true, cast = true, bake = false } = {}) {
@@ -143,9 +143,9 @@ export function createStyleKit(THREE, group, mats, { eco = false } = {}) {
         const [shape, mat] = key.split('|'), m = new THREE.InstancedMesh(shapes[shape](), mats[mat], items.length);
         if (reach && !detail) { detail = new THREE.Group(); detail.name = 'style-detail'; group.add(detail); }
         items.forEach((it, i) => { for (const [k, v] of [[0, it.p[0]], [1, it.p[2]]]) { lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); } dummy.position.set(...it.p); dummy.rotation.set(it.rx, it.ry, it.rz); dummy.scale.set(...it.s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, col.set(it.c)); });
-        m.castShadow = cast && !noShadow.includes(shape) && !mats[mat].transparent; m.receiveShadow = receive; m.name = 'style-' + key; m.matrixAutoUpdate = false; m.userData.noMerge = true; (detail && DETAIL.has(shape) ? detail : group).add(m); calls++;
+        m.castShadow = cast && !noShadow.includes(shape) && !mats[mat].transparent && !(eco && DETAIL.has(shape)); m.receiveShadow = receive; m.name = 'style-' + key; m.matrixAutoUpdate = false; m.userData.noMerge = true; (detail && DETAIL.has(shape) ? detail : group).add(m); calls++;
       }
-      if (detail) { group.updateWorldMatrix(true, false); const e = group.matrixWorld.elements; gates.push({ node: detail, x: (lo[0] + hi[0]) / 2 + e[12], z: (lo[1] + hi[1]) / 2 + e[14], r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) / 2, reach }); }
+      if (detail) { group.updateWorldMatrix(true, false); const e = group.matrixWorld.elements; gates.push({ node: detail, x: (lo[0] + hi[0]) / 2 + e[12], z: (lo[1] + hi[1]) / 2 + e[14], r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) / 2, reach: eco ? reach * .18 : reach }); }
       lists.clear(); return calls;
     },
   };

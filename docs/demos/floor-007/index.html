@@ -587,7 +587,7 @@
       btn.setAttribute('aria-expanded', String(!on));
       btn.textContent = window.__F007_MENU__?.lang === 'en' ? (on ? 'Expand ▸' : 'Collapse ▾') : (on ? '展開 ▸' : '收合 ▾'); }); })();
 </script>
-<div id="casinoEnter" role="dialog" aria-label="進入委託大廳"><h2>📋 進入委託大廳</h2><div class="row"><button id="casinoEnterHall" class="primary">🚪 進入委託大廳</button><button id="casinoEnterPanel">📋 委託與情報面板</button><button id="casinoEnterCancel">取消</button></div></div>
+<div id="casinoEnter" role="dialog" aria-label="進入委託大廳"><h2>📋 進入委託大廳</h2><p>🏟️ 地下鬥技場入口在委託大廳西牆，進大廳後往西牆走。</p><div class="row"><button id="casinoEnterHall" class="primary">🚪 進入委託大廳</button><button id="casinoEnterPanel">📋 委託與情報面板</button><button id="casinoEnterCancel">取消</button></div></div>
 <div id="bossEnter" role="dialog" aria-label="龍戰選戰場"><h2>🐉 龍戰</h2><p id="bossEnterNote">選戰場：看台有觀眾助威，塔頂無觀眾、水霧噴發、水溝燙腳。</p><div class="row"><button id="bossEnterEasy" class="primary">🏟️ 看台・EASY</button><button id="bossEnterHard">🗼 塔頂・HARD</button><button id="bossEnterCancel">取消</button></div></div>
 <nav class="bar" aria-label="鬥技場機關">
   <button data-gimmick="platform">🛗 中央鐵盤升降</button>
@@ -868,7 +868,7 @@ function mesh(geometry, material, x = 0, y = 0, z = 0, parent = scene) {
 // 海與沙灘（scenery.js：波浪海面＋白浪＋閃光）。
 const worldHeight = createWorldHeight({ eco: ecoMode }); // 地面高度單一真相：畫面、走路、傳送落點、水深都讀它
 { const rim = worldHeight.rimNormals; worldHeight.rimNormals = (geo, name, dx = 0, dz = 0) => { rim(geo, name, dx, dz); refineGround(THREE, geo, { dx, dz }); }; } // 三張地面網格算完法線後，跑同一個接合處上色
-const seaFx = buildSea(THREE, mat, mesh, scene, { depthMap: bakeSeaDepth(THREE, worldHeight, { ...SEA_RECT, step: ecoMode ? 6 : 4 }) });
+const seaFx = buildSea(THREE, mat, mesh, scene, { depthMap: bakeSeaDepth(THREE, worldHeight, { ...SEA_RECT, step: ecoMode ? 6 : 4 }), eco: ecoMode });
 const skyFx = buildSky(THREE, scene); // 漸層天空球：eco／共用天空載入失敗時的 fallback
 // 共用天空 v0.2：預設跟塔鐘（JST 真實月相／流星雨全塔同步），夜賽以 time.lock 覆寫鎖午夜。
 // mobile tier 預設、eco 停用（eco 亦不載 sky 反射，見 ecoMode 註解）、?sky=off 全關；動態載入失敗 warn 降級漸層天空，燈光不接管（sun/hemi/fog 維持本層）。
@@ -2073,7 +2073,7 @@ const casinoEnterEl = document.querySelector('#casinoEnter');
 document.querySelector('#capCasino').onclick = () => { if (cell === 'hall') { casinoSys.openPanel(); return; } casinoEnterEl.classList.add('show'); };
 document.querySelector('#casinoEnterCancel').onclick = () => casinoEnterEl.classList.remove('show');
 document.querySelector('#casinoEnterPanel').onclick = () => { casinoEnterEl.classList.remove('show'); casinoSys.openPanel(); };
-async function enterCasinoHall() { if (!explore.on) setExplore(true); await hallTeleport([HALL.cx, HALL.cy + 1, HALL.spawnZ], 0, '已進入委託大廳', 'hall'); if (cell === 'hall') casinoSys.openPanel(); }
+async function enterCasinoHall() { if (!explore.on) setExplore(true); await hallTeleport([HALL.cx, HALL.cy + 1, HALL.spawnZ], 0, '已進入委託大廳，地下鬥技場入口在西牆', 'hall'); if (cell === 'hall') casinoSys.openPanel(); }
 document.querySelector('#casinoEnterHall').onclick = () => { casinoEnterEl.classList.remove('show'); enterCasinoHall(); };
 // 第三階段空間聲景：HRTF 定位（籠門／海浪／歡呼）＋材質腳步＋ogg 分區切歌，失敗靜默降級。
 const soundscape = createSoundscape({ eco: ecoMode });

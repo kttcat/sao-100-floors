@@ -294,7 +294,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
   group.name = 'terrain-f007';
   scene.add(group);
 
-  const SIZE = 360, SEG = eco ? 96 : 128;
+  const SIZE = 360, SEG = eco ? 80 : 128;
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;

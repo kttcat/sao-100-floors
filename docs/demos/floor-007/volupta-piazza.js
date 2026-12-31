@@ -60,6 +60,6 @@ export function buildPiazza(THREE, scene, M, { eco = false, groundAt = () => .1 
 
   // ── 中軸兩側：香檳金鑲邊花槽與修剪柑橘樹 ──
   for (const [x, z] of PLANTERS) { const b = { x, y: .1, z, ry: 0 }; K.put('box', 'marble', b, [0, .42, 0], [1.5, .84, 1.5], VOLUPTA.marble); K.put('box', 'gold', b, [0, .8, 0], [1.6, .1, 1.6], VOLUPTA.gold); for (const s of [-1, 1]) K.put('shell', 'gold', b, [0, .4, s * .77], [.3, .3, s * .3], VOLUPTA.gold); K.put('cyl', 'stucco', b, [0, .8, 0], [.08, 1.5, .08], 0x7a6248); K.put('leaf', 'leaf', b, [0, 2.7, 0], [.95, .95, .95], VOLUPTA.green); for (let i = 0; i < 6; i++) { const a = i * 2.4; K.put('ball', 'stucco', b, [Math.cos(a) * .86, 2.4 + (i % 3) * .3, Math.sin(a) * .86], [.1, .1, .1], 0xe8963a); } }
-  K.flush({ bake: true }); group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
+  K.flush({ reach: 80, bake: true }); group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
   return { group, update(t) { uT.value = t; } };
 }
