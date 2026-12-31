@@ -3,6 +3,7 @@
 // 與另外兩城分開：灰石、垛口、鐵與暗紅；不用白大理石欄杆（沃爾普塔），不用粉彩與曼薩爾屋頂（萊克西奧）。
 // 鍛造廠用水力（水槽→水輪→落錘），為海防砲台鑄造青銅水壓砲；尖拱、鐵盔與紋章皆為本層自訂。
 import { createStyleKit, masonryMaterial, putCannon } from './style-kit.js';
+import { buildKeepStair } from './hill-keep.js';
 
 const TAU = Math.PI * 2;
 export const FORT = { stone: [0xc3beb0, 0xb6b1a3, 0xcac3b2, 0xaaa598], base: 0x96938a, trim: 0xd8d1c0, slate: 0x565c62, lead: 0x7f8b8d, iron: 0x3b3f44, oak: 0x54402e, crimson: 0x7a1f2b, gallery: [0x2f4a3c, 0x6b2a24, 0x2b3b50], glass: 0x2c3a44 };
@@ -64,10 +65,10 @@ export function buildFortress(THREE, group, { buildings, annexes, lookout, gate,
 
   // ── 主堡：方塔、四角圓樓、落錐屋頂；全城最高 ──
   { const T = { x: lookout.x, y: lookout.y, z: lookout.z, ry: Math.PI / 4 * 0 }, P = (sh, m, off, size, c, ...r) => K.put(sh, m, T, off, size, c, ...r), w = 5.6, H = 15.5, W = F.stone[2];
-    P('drum', 'stone', [0, -.4, 0], [8.8, .75, 8.8], F.base); P('box', 'stone', [0, 1.4, 0], [w + 1, 3, w + 1], F.base); P('box', 'stone', [0, H / 2, 0], [w, H, w], W); for (const y of [5.2, 10.4]) P('box', 'marble', [0, y, 0], [w + .3, .26, w + .3], F.trim); P('box', 'marble', [0, H - .1, 0], [w + 1.1, .36, w + 1.1], F.trim); P('box', 'stone', [0, H + .4, 0], [w + 1, .8, w + 1], W);
-    for (let q = 0; q < 4; q++) { const s = { ...T, ry: q * Math.PI / 2 }, Q = (sh, m, off, size, c, ...r) => K.put(sh, m, s, off, size, c, ...r); crenel(s, [0, H + .75, w / 2 + .3], w, W); corbels(s, H - .5, w, w / 2 + .3); ogive(Q, 0, 11, 1.3, 3.2, w / 2 + .03, 0xc98a3e); for (const x of [-1.5, 1.5]) ogive(Q, x, 6.2, .5, 1.7, w / 2 + .03); Q('box', 'stone', [0, 3, w / 2 + .3], [.8, 6, .9], F.base); Q('pyr', 'marble', [0, 6, w / 2 + .3], [.9, .6, 1], F.trim);
+    buildKeepStair(P, F, { eco }); P('box', 'stone', [0, 1.4, 0], [w + 1, 3, w + 1], F.base); P('box', 'stone', [0, H / 2, 0], [w, H, w], W); for (const y of [5.2, 10.4]) P('box', 'marble', [0, y, 0], [w + .3, .26, w + .3], F.trim); P('box', 'marble', [0, H - .1, 0], [w + 1.1, .36, w + 1.1], F.trim); P('box', 'stone', [0, H + .4, 0], [w + 1, .8, w + 1], W);
+    for (let q = 0; q < 4; q++) { const s = { ...T, ry: q * Math.PI / 2 }, Q = (sh, m, off, size, c, ...r) => K.put(sh, m, s, off, size, c, ...r); crenel(s, [0, H + .75, w / 2 + .3], w, W); corbels(s, H - .5, w, w / 2 + .3); ogive(Q, 0, 11, 1.3, 3.2, w / 2 + .03, 0xc98a3e); for (const x of [-1.5, 1.5]) ogive(Q, x, 6.2, .5, 1.7, w / 2 + .03); 
       const c = [w / 2, H - 2.6, w / 2]; Q('cone', 'stone', [c[0], c[1], c[2]], [1.02, -2.2, 1.02], W); Q('drum', 'stone', c, [1.02, 5, 1.02], W); Q('drum', 'marble', [c[0], c[1] + 5, c[2]], [1.2, .26, 1.2], F.trim); Q('cone', 'slate', [c[0], c[1] + 5.2, c[2]], [1.25, 3.4, 1.25], F.slate); Q('finial', 'iron', [c[0], c[1] + 8.5, c[2]], [.5, 1, .5], F.iron); }
-    P('pyr', 'slate', [0, H + .8, 0], [w * .8, 5.4, w * .8], F.slate); P('cyl', 'iron', [0, H + 6, 0], [.07, 4, .07], F.iron); P('drape', 'cloth', [1.3, H + 9.7, 0], [2.4, 1.5, 1], F.crimson); P('box', 'marble', [1.3, H + 8.95, .07], [.22, 1.1, .1], 0xe8e2d2); P('box', 'marble', [1.3, H + 8.95, .07], [1.3, .22, .1], 0xe8e2d2); P('ball', 'lamp', [0, H + 5.6, 0], [.42, .5, .42]);
+    P('cyl', 'iron', [0, H + 6, 0], [.07, 4, .07], F.iron); P('drape', 'cloth', [1.3, H + 9.7, 0], [2.4, 1.5, 1], F.crimson); P('box', 'marble', [1.3, H + 8.95, .07], [.22, 1.1, .1], 0xe8e2d2); P('box', 'marble', [1.3, H + 8.95, .07], [1.3, .22, .1], 0xe8e2d2); P('ball', 'lamp', [0, H + 5.6, 0], [.42, .5, .42]);
     // 西側望樓（原風車位置）：圓塔、垛口、烽火籃
     const v = { x: 236, y: 49.6, z: -240, ry: 0 }, V = (sh, m, off, size, c, ...r) => K.put(sh, m, v, off, size, c, ...r); V('taper', 'stone', [0, -.4, 0], [4, 2.4, 4], F.base); V('taper', 'stone', [0, 1.2, 0], [2.9, 9, 2.9], F.stone[0]); V('drum', 'marble', [0, 10, 0], [3.1, .3, 3.1], F.trim); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; V('box', 'stone', [Math.sin(a) * 2.75, 10.75, Math.cos(a) * 2.75], [.95, 1, .45], F.stone[0], a); } for (const a of [0, 2.1, 4.2]) V('lancet', 'dark', [Math.sin(a) * 2.75, 5, Math.cos(a) * 2.75], [.5, 1.6, 1], F.glass, a); V('lancet', 'wood', [0, .4, 3.16], [1.2, 2.4, 1], F.oak); V('cyl', 'iron', [0, 10.2, 0], [.1, 2, .1], F.iron); V('cone', 'iron', [0, 12.9, 0], [.9, -.9, .9], F.iron); V('cone', 'fire', [0, 12.6, 0], [.6, 1.4, .6]); }
 
@@ -114,7 +115,7 @@ export function buildFortress(THREE, group, { buildings, annexes, lookout, gate,
     bellows = part(new THREE.ConeGeometry(.6, 1.5, 4).rotateX(Math.PI / 2), S({ color: 0x5a2c22, roughness: .9 }), f.x - 2.3, f.y + .8, f.z - 2.7, sub); bellows.rotation.y = Math.PI / 2 * .9;
     const sp = new THREE.InstancedMesh(new THREE.BoxGeometry(.05, .05, .05), M.fire, 18); sp.name = 'forge-sparks'; sp.frustumCulled = false; sub.add(sp); sparks.push(sp); }
   if (inn) { const b = { x: inn.doorX, y: inn.y, z: inn.doorZ, ry: inn.ry }; K.put('box', 'wood', b, [0, 3.1, 0], [3, .8, .14], F.crimson); K.put('box', 'gold', b, [0, 3.1, .08], [2.6, .08, .04], 0xd9bd84); }
-  K.flush({ reach: 70, noShadow: ['pane', 'lancet', 'ogive', 'finial', 'ribs', 'volute', 'drape', 'shell', 'ring', 'pyr'] });
+  K.flush({ reach: 70, bake: true, noShadow: ['pane', 'lancet', 'ogive', 'finial', 'ribs', 'volute', 'drape', 'shell', 'ring', 'pyr'] });
   const D = new THREE.Object3D();
   return { group: sub, update(t) { for (const w of spin) w.rotation.x = t * .9; const k = (t * .9 * 4 / TAU) % 1, up = k < .78 ? k / .78 : 1 - (k - .78) / .22; hammer.rotation.x = -up * .42 + .06; if (bellows) bellows.scale.y = .75 + .25 * Math.sin(t * 2.1); M.fire.emissiveIntensity = 2.3 + .5 * Math.sin(t * 9) * Math.sin(t * 3.7);
     const s = sparks[0]; for (let i = 0; i < 18; i++) { const q = (k + .22 + i * .013) % 1, a = i * 2.4, v = 1.1 + (i % 5) * .35; D.position.set(FORGE.x + 2.7 + Math.cos(a) * q * v, FORGE.y + 1 + q * v * 1.5 - q * q * 3.2, FORGE.z + .5 + Math.sin(a) * q * v); D.scale.setScalar(q < .7 ? 1 - q : 0); D.updateMatrix(); s.setMatrixAt(i, D.matrix); } s.instanceMatrix.needsUpdate = true; } };
