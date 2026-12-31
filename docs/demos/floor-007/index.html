@@ -425,6 +425,7 @@
         notes: [
           ['進行中', '🔭 探索最小驗證：站上港區山城山脊觀景點，地圖點亮巷尾隱藏情報點；情報只揭露賠率判讀提示並寫入發現紀錄，不改賠率、不發錢。'],
           ['進行中', 'Tribula 特里布拉村開放：西北非安全區村落＋教堂鐘塔＋傳聞事件（純敘事），步行之字山路抵達、無傳送門；兩城之間山路改之字曲線折返、通道淨空。山路旁舊遠景藍白圓屋群轉山路驛站生活功能區：主屋休息、水井、補給棚、路牌與探索發現紀錄（零數值），線索串連 Tribula 傳聞。'],
+          ['進行中', '三城連成一線：萊克西奧南門外的三級行政台地可一路走上山城主堡塔頂；西南岸新增白崖步道、燈塔與潮池；沃爾普塔加入馬場、聖堂、露天劇場、咖啡館與提燈小屋（只有情報與氣氛，不發錢）。'],
           ['進行中', '東部平原可走：過石橋到圓形都城萊克西奧（轉移門在圓心），再沿縱貫路或濱海路到東南岬角的港區山城（旅店、市集、港口勞務 300/日、瞭望塔）；出生點傳送門通萊克西奧，南岸渡船通山城碼頭；大廳靜態合批、設計規格入層；❄️ 雪花濾鏡手動開關（地圖內，不綁日期）。'],
           ['#604', 'SVG 規劃圖地圖（中英）、外圈遠景融合、生物署名與芽角兔試接。'],
           ['#430', '完整地圖設定與拓撲圖、Demo 效能分級（手機 mobile tier 與 FPS 逐級降檔）。'],
@@ -438,6 +439,7 @@
         notes: [
           ['In progress', '🔭 Exploration trial: stand at the Harbour Hill viewpoint on the ridge to reveal a hidden alley intel point on the map; the intel only discloses an odds-reading hint and is logged — no odds change, no payout.'],
           ['In progress', 'Tribula village open: northwest non-safe-zone village with church bell tower and rumour events (narrative only), reached by a switchback mountain path, no portal; the inter-city road is now a curved switchback with a cleared corridor. The old backdrop blue-dome cluster beside the road is now a mountain waystation: rest, well, supply shed, signpost and discovery log (completing all 6 unlocks a one-time deterministic reward), with clues tying into the Tribula rumours.'],
+          ['In progress', 'The three cities now connect: climb the Lectio Civic Terraces from the south gate to the roof of the Harbour Hill keep. The south-west coast gains a white cliff walk, lighthouse and tide pools; Volupta gains a riding ring, shrine, open-air theatre, café and lantern hut (atmosphere and intel only, no payouts).'],
           ['In progress', 'Eastern plain open: cross the stone bridge to the round city of Lectio (portal at its centre), then follow the south road or the coast road to Harbour Hill on the south-east cape (inn, market, port labour +300/day, lookout). The spawn portal links to Lectio; the south ferry links to Harbour Hill. Hall static batching; design spec added; ❄️ manual snow filter toggle in the map (not date-bound).'],
           ['#604', 'SVG planning-map (zh/en), distant-scenery fusion, creature credits and bud-hare trial.'],
           ['#430', 'Complete map settings with topology map, plus demo performance tiers (mobile tier and step-down FPS scaling).'],
@@ -613,7 +615,7 @@ import { TOWER_TOP, toTowerLocal, clampToDeck, towerBehindPillar, createTowerAre
 import { buildFriendlyAnimals } from './friendly-animals.js';
 import { buildDistant } from './distant.js';
 import { createBootMarks, createBootQueue } from './boot-marks.js';
-import { buildSecondCity, buildPortal, buildFerryBoat, HILL_TOWN, HILL_COLLIDERS, HILL_LOOKOUT, HILL_PORT, HILL_INN, HILL_MARKET, HILL_LABOUR, HILL_FORGE, MAIN_PORTAL, MAIN_PORT } from './second-city.js'; // 外圈遠景融合層（與地圖同源 blockout）
+import { buildSecondCity, buildPortal, buildFerryBoat, HILL_TOWN, HILL_COLLIDERS, HILL_LOOKOUT, HILL_PORT, HILL_INN, HILL_MARKET, HILL_LABOUR, HILL_FORGE, HILL_KEEP_TOP, MAIN_PORTAL, MAIN_PORT } from './second-city.js'; // 外圈遠景融合層（與地圖同源 blockout）
 import { createWorldHeight, WALK } from './world-height.js'; // 地面高度合成：主島→平原→山城→特里布拉→驛站→河→路
 import { eastRoadInfo } from './east-plain.js';
 import { buildEastLand, bakeSeaDepth, collisionGrid } from './east-scenery.js'; // 東部平原畫面：地面、河、路、橋、植被
@@ -621,7 +623,7 @@ import { updateStyleGates } from './style-kit.js'; // 遠處細雕件裁切
 import { buildLectio, LECTIO_CITY, LECTIO_COLLIDERS } from './lectio-plain.js'; // 萊克西奧圓形都城
 import { buildOutskirts, OUTSKIRT_COLLIDERS } from './lectio-outskirts.js'; // 北門商務區與南倉儲區
 import { buildMapLandmarks } from './map-landmarks.js'; // 巨岩、獸骨、鹽田、魚市、涼亭、水口、樓層邊緣
-import { SITE_COLLIDERS, CASTLE, BASTIONS } from './map-sites.js';
+import { SITE_COLLIDERS, CASTLE, BASTIONS, CLIFF_DECKS, chineCap } from './map-sites.js';
 import { buildTribula, inTribulaWalkable, TRIBULA_COLLIDERS, TRIBULA_RUMOURS } from './tribula.js'; // Tribula 非安全區村落＋傳聞事件
 import { buildWaystation, inWaystationWalkable, WAYSTATION_CIRCLE_COLLIDERS, WAYSTATION_BOX_COLLIDERS, DISCOVERY_POINTS, createDiscoveryRecord } from './waystation.js'; // 山路驛站：舊遠景聚落轉生活功能區＋探索發現紀錄
 import { buildBudHares } from './bud-hare.js'; // 芽角兔（生物庫試接包，懶載入）
@@ -636,7 +638,14 @@ import { CELLAR, ESTATES, ESTATE_COLLIDERS, cellarBlocked, buildEstates, buildCe
 let cell = null; // 目前所在室內場景：null（戶外）／'hall' 賭場大廳／'arena' 地下鬥技場／'cellar' 酒窖；hallInside 恆等於 Boolean(cell)
 import { PIAZZA_COLLIDERS, buildPiazza, voluptaMaterials } from './volupta-piazza.js'; import { buildPalazzi, dressCasino } from './volupta-palazzi.js'; // 沃爾普塔地面：大理石廣場、貴族府邸、賭場立面
 import { buildCoast, cutCove, COAST_BOXES, COAST_CIRCLES } from './volupta-coast.js'; // 南灣護岸、石橋、古堡、海防砲台
-import { buildWhiteCliffs } from './white-cliffs.js'; // 西南岸白堊崖（多佛式）：白面、燧石帶、草帽、燈塔
+import { buildWhiteCliffs } from './white-cliffs.js'; // 西南岸白堊崖：白面、燧石帶、草帽
+import { buildLeisure } from './volupta-leisure.js'; // 沃爾普塔：馬場、聖堂、劇場、咖啡館、提燈小屋
+import { LEISURE_BOXES, LEISURE_CIRCLES, HIPPO, CHURCH, THEATRE, CAFE, HUT, HORSES } from './leisure-data.js';
+import { buildMegastructure } from './megastructure.js'; // 萊克西奧行政巨構：連接城區與山城主堡
+import { MEGA, MEGA_LIFTS } from './mega-data.js';
+import { buildEdges } from './edge-dressing.js'; // 接合處的卵石、崩積石、草叢、路肩
+import { refineGround } from './joint-ground.js'; // 岸線、山腳、城緣、草原的交界上色
+import { buildCliffWalk, CLIFF_BOXES, CLIFF_CIRCLES, TIDE_POOLS } from './cliff-walk.js'; // 白崖步道、觀景台、燈塔、海蝕柱、潮池
 import { initSharedProps } from './shared-props.js';
 import { mergeSiblings, collapseGroups, createDistanceGate, instanceRigs } from './perf-batch.js';
 import { resolveSpatialHit, autoFaceYaw, dodgeVector, attackMoveFactor, dragonPush, clearInput, attachWeaponToRightHand, createInputBuffer, parryGrade, hitFeedback } from './combat-feel.js';
@@ -857,6 +866,7 @@ function mesh(geometry, material, x = 0, y = 0, z = 0, parent = scene) {
 
 // 海與沙灘（scenery.js：波浪海面＋白浪＋閃光）。
 const worldHeight = createWorldHeight({ eco: ecoMode }); // 地面高度單一真相：畫面、走路、傳送落點、水深都讀它
+{ const rim = worldHeight.rimNormals; worldHeight.rimNormals = (geo, name, dx = 0, dz = 0) => { rim(geo, name, dx, dz); refineGround(THREE, geo, { dx, dz }); }; } // 三張地面網格算完法線後，跑同一個接合處上色
 const seaFx = buildSea(THREE, mat, mesh, scene, { depthMap: bakeSeaDepth(THREE, worldHeight, { ...SEA_RECT, step: ecoMode ? 6 : 4 }) });
 const skyFx = buildSky(THREE, scene); // 漸層天空球：eco／共用天空載入失敗時的 fallback
 // 共用天空 v0.2：預設跟塔鐘（JST 真實月相／流星雨全塔同步），夜賽以 time.lock 覆寫鎖午夜。
@@ -931,7 +941,7 @@ const eastLand = buildEastLand(THREE, scene, worldHeight, { eco: ecoMode });
 const lectioCity = buildLectio(THREE, scene, { mat, buildPortal, surfaceAt: worldHeight.surfaceAt, eco: ecoMode });
 const outskirts = buildOutskirts(THREE, scene, worldHeight, { mat });
 const landmarks = buildMapLandmarks(THREE, scene, worldHeight, { eco: ecoMode });
-const eastBlocked = collisionGrid([...ESTATE_COLLIDERS, ...COAST_BOXES, ...LECTIO_COLLIDERS, ...OUTSKIRT_COLLIDERS, ...SITE_COLLIDERS.filter((c) => c.r === undefined)], [...eastLand.plants.trunks, ...SITE_COLLIDERS.filter((c) => c.r !== undefined), ...COAST_CIRCLES]); // 城牆房屋＋樹幹，分格查詢
+const eastBlocked = collisionGrid([...ESTATE_COLLIDERS, ...CLIFF_BOXES, ...COAST_BOXES, ...LECTIO_COLLIDERS, ...OUTSKIRT_COLLIDERS, ...SITE_COLLIDERS.filter((c) => c.r === undefined)], [...eastLand.plants.trunks, ...SITE_COLLIDERS.filter((c) => c.r !== undefined), ...COAST_CIRCLES, ...CLIFF_CIRCLES]); // 城牆房屋＋樹幹，分格查詢
 bootMarks.mark('eastLand-end');
 // 探索最小驗證：觀景石碑常駐（站位提示），情報金菱點亮前隱藏（地圖無圖標、場景無標記、不可互動）。
 // dev 傳送情報點同步新座標（dev-mode.js 與 main 保持一致，避免 add/add 衝突）
@@ -1100,7 +1110,11 @@ const palazzi = buildPalazzi(THREE, scene, voluptaMats, [...terrainFx.densityPla
 const casinoDress = dressCasino(THREE, scene, voluptaMats, { eco: ecoMode });
 const estates = buildEstates(THREE, scene, voluptaMats, worldHeight, { eco: ecoMode });
 const coast = buildCoast(THREE, scene, voluptaMats, worldHeight, { eco: ecoMode });
-const whiteCliffs = buildWhiteCliffs(THREE, scene, { eco: ecoMode });
+const whiteCliffs = buildWhiteCliffs(THREE, scene, { eco: ecoMode, cap: chineCap });
+const leisure = buildLeisure(THREE, scene, voluptaMats, worldHeight, { eco: ecoMode });
+const megastructure = buildMegastructure(THREE, scene, worldHeight, { eco: ecoMode });
+const cliffWalk = buildCliffWalk(THREE, scene, worldHeight, { eco: ecoMode });
+const edges = buildEdges(THREE, scene, worldHeight, { eco: ecoMode, queue: bootQueue });
 const palms = buildPalms(THREE, mat, mesh, scene); // 統一風場驅動葉片 shader
 const weather = buildWeather(THREE, mesh, scene);
 const gulls = buildGulls(THREE, mesh, scene);
@@ -1366,12 +1380,14 @@ const boxColliders = HOUSE_LAYOUT.map(hse => ({ x: hse.x, z: hse.z, hw: hse.w / 
 // 外圈房子 OBB：terrain densityPlacements 同步（舊內圈房子無碰撞可穿，移外圈一併補）。
 for (const b of terrainFx.densityPlacements) boxColliders.push({ x: b.x, z: b.z, hw: b.w / 2 + .4, hd: b.d / 2 + .4, ry: b.rot });
 // 圈內市集攤位 OBB：terrain stallPlacements 同步，攤位唔可穿（南排中央留通道）。
+boxColliders.push(...LEISURE_BOXES);
 for (const b of terrainFx.stallPlacements ?? []) boxColliders.push({ x: b.x, z: b.z, hw: b.w / 2 + .15, hd: b.d / 2 + .15, ry: b.rot });
 boxColliders.push(...HILL_COLLIDERS); // 港區山城 40 棟 OBB
 boxColliders.push(...TRIBULA_COLLIDERS); // Tribula 民宅/教堂/廢屋/井 OBB
 boxColliders.push(...WAYSTATION_BOX_COLLIDERS); // 驛站補給棚/觀景長椅 OBB
 colliders.push(...WAYSTATION_CIRCLE_COLLIDERS); // 驛站主屋/水井/路牌＋骸骨頭骨圓體
-colliders.push({ x: HILL_LOOKOUT.x, z: HILL_LOOKOUT.z, r: HILL_LOOKOUT.r });
+colliders.push(...LEISURE_CIRCLES); // 沃爾普塔生活場所
+// 主堡碰撞改依腳的高度判斷（hill-keep.js）：石階與塔頂可走，塔身仍擋
 const chamberColliders = [ // 密室世界座標（group 0,-14,-40）
   { x: -7, z: -46, r: 2.2 }, { x: 0, z: -45, r: 2.4 }, { x: -1.2, z: -35.3, r: 1.5 },
   { x: 9.6, z: -45.8, r: 2.2 }, { x: 9.6, z: -39.8, r: 2.2 },
@@ -1405,7 +1421,7 @@ function pointBlocked(x, z, pad = 0) {
   if (Math.abs(x) < 15.35 && z < -63.65 && z > -92.35 && !(Math.abs(x) < FRONT_STAIR.halfW && z > -66.15)) return true;
   if (colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + pad)) return true;
   if (boxColliders.some(b => { const dx = x - b.x, dz = z - b.z, co = Math.cos(-b.ry), si = Math.sin(-b.ry); return Math.abs(dx * co - dz * si) < b.hw + pad && Math.abs(dx * si + dz * co) < b.hd + pad; })) return true;
-  if ((x > 96 || z > 76 || Math.hypot(x, z) > 100) && eastBlocked(x, z, pad)) return true;
+  if ((x > 96 || z > 64 || Math.hypot(x, z) > 100) && eastBlocked(x, z, pad)) return true;
   return (typeof VILLAGERS !== 'undefined' && VILLAGERS.people.some(n => Math.hypot(x - n.x, z - n.z) < .55 + pad)) || (typeof NPCS !== 'undefined' && NPCS.some(n => Math.hypot(x - n.x, z - n.z) < .75 + pad)) || Math.hypot(x - 6.8, z + 59.5) < .75 + pad; // 情報販子Elias Vane同其他 NPC 一樣有碰撞
 }
 let boundaryHintAt = -Infinity;
@@ -3072,6 +3088,21 @@ function nearestInteract() {
       cands.push({ x: HILL_MARKET.x, z: HILL_MARKET.z + 3.4, r: 5, label: '🧺 山城市集 / Harbour Hill Market', run: () => { setStatus('🧺 山城市集：海產、陶器與登山補給。攤主說上城的風今天很穩。'); beep(740, .12); } });
       cands.push({ x: HILL_LABOUR.x, z: HILL_LABOUR.z, r: 4.2, label: '📦 山城港搬貨勞務 +300/日 / Harbour Hill Port Labour +300/day', run: () => { const r = casinoSys.claimLabour(); setStatus(r.msg); beep(r.ok ? 880 : 440, .15); } });
       // 三城新場所：只給情報與氣氛，不發數值
+      { // 新場所：只給情報與氣氛，不發數值；賽程與演出是固定循環
+        const say = (icon, text, tone = 440) => () => { setStatus(`${icon} ${text}`); beep(tone, .18); }, spot = (x, z, r, label, run) => cands.push({ x, z, r, label, run }), feet = explore.on ? explore.pos.y - 1.7 : 0;
+        spot(HIPPO.x - 5, HIPPO.z + HIPPO.hd + 1.8, 3.4, '🐎 看馬場老手的筆記 / Read the ring notes', () => { const p = leisure.phase(clock.elapsedTime); setStatus(p.racing ? '🐎 場上正在跑。白鬃起步搶前、尾段會收；赤砂前段壓著，最後才放；夜潮彎道外拋；鹽斑全程等速。每一輪都一樣，看兩輪就記得。' : '🐎 整隊中。下一輪仍是同一套習慣：先看白鬃搶前，再看赤砂什麼時候放韁。'); beep(520, .18); });
+        spot(HIPPO.x + 8.6, HIPPO.z + HIPPO.hd + 3.6, 2.6, '🐴 問車伕 / Ask the coachman', say('🐴', '車伕：商隊大道往東過橋就是萊克西奧。南門外那座白石台地，爬到頂能一路走到山城主堡。', 392));
+        spot(CHURCH.x, CHURCH.z + CHURCH.d / 2 + 2.6, 3, '🐚 讀聖堂門楣 / Read the shrine lintel', say('🐚', '潮聲聖堂：門上三道潮線，記的是大潮、小潮與停潮。鐘每分鐘響一輪，漁船照鐘聲回港。', 660));
+        spot(THEATRE.x + 1, THEATRE.z, 3.2, '🎭 坐下看一場 / Watch the show', say('🎭', '半月劇場：舞步每八拍換一次方向，從不更動。旁邊的老觀眾說，看人先看腳，下一步早就寫在前一步裡。', 587));
+        spot(CAFE.x - 7.4, CAFE.z, 3.4, '☕ 聽隔壁桌聊天 / Overhear the next table', say('☕', '鹽風咖啡館：隔壁桌說，鬥技場老手落後時一定先搶中線，被逼到牆邊就會放掉外側。', 494));
+        spot(HUT.x + 1, HUT.z + 2, 3, '🏮 提燈小屋 / The lantern hut', say('🏮', '落潮先生的小屋：漁網補到一半，燈還亮著。退潮後他才回來，白天去賭場門口找他。', 294));
+        const D = CLIFF_DECKS; spot(D[0].x, D[0].z, 3.4, '🔭 白崖觀景台 / White Cliff lookout', say('🔭', '白崖觀景台：東邊看得到岬角古堡與三座砲台，再過去是港區山城。崖緣有護欄，要下海灘請走西溪旁的小徑。', 523)); spot(D[1].x, D[1].z, 3, '🔭 東觀景台 / East lookout', say('🔭', '東觀景台：腳下是西砲台，正對沃爾普塔港灣。海蝕柱原本和這道崖連在一起。', 523));
+        spot(-150, 106.8, 2.8, '💡 看燈塔 / Inspect the lighthouse', say('💡', '白崖燈塔：守燈人的木牌寫著「兩道藍環對齊，就是安全水道」。', 349)); spot(TIDE_POOLS[0][0], TIDE_POOLS[0][1], 2.6, '🦀 看潮池 / Look into the tide pool', say('🦀', '潮池：海星貼在石縫，小蟹躲在海葵下。水面一起波紋，就是下一道浪要進來了。', 698));
+        const L = MEGA_LIFTS; spot(L.low.x, L.low.z - 1.6, 2.6, '🛗 斜行升降梯：上觀景台 / Inclined lift: up', () => teleportTo(L.high.x - 2.2, L.high.z, 0, '🛗 已到行政巨構觀景台'));
+        if (feet > MEGA.yC - 2 && feet < MEGA.yC + 3) { spot(L.high.x, L.high.z, 2.4, '🛗 斜行升降梯：下基座廣場 / Inclined lift: down', () => teleportTo(L.low.x, L.low.z - 2.4, Math.PI, '🛗 已到基座廣場')); spot(MEGA.x - 6, -34, 3, '🔭 望萊克西奧 / View of Lectio', say('🔭', '觀景台北面：轉移門、鐘塔與平原路連成一線。回頭往南，石階切穿北崖，盡頭就是山城主堡。', 523)); }
+        if (feet > MEGA.yA - 2 && feet < MEGA.yA + 3) spot(MEGA.x, -66, 3.4, '📜 看集會台公告 / Read the civic notices', say('📜', '集會台公告：左側石階、右側坡道都通往行政台；趕時間請搭基座廣場的斜行升降梯。', 440));
+        if (feet > HILL_KEEP_TOP.y - 2) spot(HILL_KEEP_TOP.x + 1.5, HILL_KEEP_TOP.z + 2, 3, '🔭 主堡望遠鏡 / Keep telescope', say('🔭', '主堡塔頂：南邊是軍港與鍛造廠的煙囪，西南海面盡頭那道白線，就是白崖。', 523));
+      }
       cands.push({ x: HILL_FORGE.x, z: HILL_FORGE.z, r: 4, label: '⚒️ 看鍛造廠鑄砲 / Watch the forge', run: () => { setStatus('⚒️ 鍛造廠：水輪抬起落錘，青銅水壓砲在這裡成形，再由渡船運去沃爾普塔的砲台。'); beep(180, .2); } });
       cands.push({ x: CASTLE.gateX, z: CASTLE.z - CASTLE.hd - 1.6, r: 3.6, label: '🏰 岬角古堡 / Headland castle', run: () => { setStatus('🏰 岬角古堡：兩大家族輪流派人守夜。塔上看得到港口、三座砲台與外海的船。'); beep(392, .2); } });
       for (const b of BASTIONS) cands.push({ x: b.x, z: b.z, r: 3.2, label: '⚓ 查看海防砲台 / Inspect the battery', run: () => { setStatus('⚓ 海防砲台：青銅水壓砲朝外海，砲管上鑄著山城鍛造廠的錘印。今天沒有警報。'); beep(240, .2); } });
@@ -3334,7 +3365,7 @@ friendlyAnimals.group.children.slice(0, ecoMode ? -1 : -2).forEach((a) => glbGat
 const gullBatch = instanceRigs(THREE, scene, gulls.gulls.map((g) => g.group));
 if (!ecoMode) { // 桌機多一層天空反射與光暈：淺色石材壓底色、少吃反射，白地面才留得住石縫（省電檔沒有這層，不動）
   const tamed = new Set([paveMat]);
-  for (const root of [piazza.group, palazzi, casinoDress, estates, coast.group, lectioCity.group, outskirts.group]) root?.traverse?.((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial && !m.transparent && !(m.emissiveIntensity > 0 && m.emissive?.getHex())) tamed.add(m); });
+  for (const root of [piazza.group, palazzi, casinoDress, estates, coast.group, cliffWalk.group, megastructure.group, leisure.group, edges.group, lectioCity.group, outskirts.group]) root?.traverse?.((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial && !m.transparent && !(m.emissiveIntensity > 0 && m.emissive?.getHex())) tamed.add(m); });
   for (const m of tamed) { m.color.multiplyScalar(m === paveMat ? .66 : .76); m.userData.envBase = m.metalness >= .2 ? .4 : .1; }
 }
 collapseGroups(THREE, scene); // 房屋六面材質陣列：同材質只畫一次
@@ -3347,7 +3378,7 @@ const perfMergeStats = (() => {
   if (perfFlags.get('merge') === '0') return { before: {}, after: {}, mergedMeshes: 0, mergedCells: 0, instancedMeshes: 0, instancedCells: 0, cells: [], beforeMeshes: 0, afterMeshes: 0, beforeTris: 0, afterTris: 0, disabled: true };
   const CELL = 90, MIN_GROUP = 2, MIN_INST = 4; // 合批擴大：格90m/門檻降，目標calls 100-150（文件預算風景<120戰鬥<150）
   const whitelist = new Set([mat.white, mat.cobalt, mat.roof, mat.stone, mat.windowGlow, mat.iron, mat.gold, mat.trunk, mat.facade, mat.beach, mat.arenaSand]);
-  const excludeRoots = new Set([chamber, platform, casinoProxy, chamberMarker, terrainFx.group, secondCity.group, eastLand.group, lectioCity.group, outskirts.group, landmarks.group, mainPortal, piazza.group, palazzi, casinoDress, estates, coast.group, seaFx.sea, skyFx.sky, ...gates, ...banners, ...crystalLights, ...braziers.map(b => b.flame), ...NPCS.map(n => n.group), ...(harbourBoats.boats||[]).map(b=>b.group), ...(gulls.gulls||[]).map(g=>g.group), ...(weather.clouds||[]).map(c=>c.group), monsters.crab, monsters.hound, grounding.group, friendlyAnimals.group, audience?.group, palms?.group, VILLAGERS.group, ECOLOGY.group, DISTRICTS.group].filter(Boolean));
+  const excludeRoots = new Set([chamber, platform, casinoProxy, chamberMarker, terrainFx.group, secondCity.group, eastLand.group, lectioCity.group, outskirts.group, landmarks.group, mainPortal, piazza.group, palazzi, casinoDress, estates, coast.group, whiteCliffs, cliffWalk.group, megastructure.group, leisure.group, edges.group, seaFx.sea, skyFx.sky, ...gates, ...banners, ...crystalLights, ...braziers.map(b => b.flame), ...NPCS.map(n => n.group), ...(harbourBoats.boats||[]).map(b=>b.group), ...(gulls.gulls||[]).map(g=>g.group), ...(weather.clouds||[]).map(c=>c.group), monsters.crab, monsters.hound, grounding.group, friendlyAnimals.group, audience?.group, palms?.group, VILLAGERS.group, ECOLOGY.group, DISTRICTS.group].filter(Boolean));
   const trisOf = (o) => { const g = o.geometry; if (!g?.attributes?.position) return 0;
     const n = (g.index ? g.index.count : g.attributes.position.count) / 3;
     return n * (o.isInstancedMesh ? o.count : 1); };
@@ -3634,7 +3665,7 @@ function animate() {
   updateInteractPrompt(t);
   seaFx.update(t); eastLand.update(t); lectioCity.update(dt, windNow.strength); landmarks.update(t);
   { const k = Math.min(1, Math.max(0, (camera.position.y - 14) / 46)); scene.fog.near = 150 + 70 * k; scene.fog.far = 420 + 330 * k; } // 站得越高空氣越清：低處有遠霧，瞭望塔上看得到全島
-  updateStyleGates(camera); piazza.update(t); secondCity.update(t);
+  updateStyleGates(camera); piazza.update(t); leisure.update(t, camera); edges.update(camera); secondCity.update(t);
   harbourBoats.update(t, dt, windNow);
   friendlyAnimals.update(t, explore.on ? explore.pos : camera.position);
   if (sharedSky.ready) { try { sharedSky.sky.update(sharedSky.clock.tick(dt), dt); } catch (err) { sharedSky.ready = false; skyFx.sky.visible = true; console.warn('[floor-007] 共用天空更新失敗，降級漸層天空', err); } }
