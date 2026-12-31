@@ -16,6 +16,19 @@ export const catalogue = [
   })),
 ];
 
+// Universe 式 entity 結構（先立骨架，資料後補）：
+// entity type: place / npc / region / faction / event / story
+// 每個 entity 統一 id/slug/name/region/faction/links，place 加 poi 四欄，
+// region/faction/event/story 先登記 slug 與 links，雙向互跳靠 links 對稱維護。
+export const entities = [
+  { id: 'region-lectio', slug: 'lectio', type: 'region', name: 'Lectio', links: ['region-volupta', 'lectio-harbor'] },
+  { id: 'region-volupta', slug: 'volupta', type: 'region', name: 'Volupta', links: ['region-lectio', 'volupta-casino-hall'] },
+  { id: 'lectio-harbor', slug: 'lectio-harbor', type: 'place', name: '東南軍港山城', region: 'lectio', links: ['region-lectio'],
+    poi: { controller: 'Lectio 軍港，山勢堡壘港口合一', residents: [], habitTell: '巡邏與潮汐班表固定', nextMoveClue: '看船期與巡邏間隔判海路窗口' } },
+  { id: 'faction-lectio', slug: 'lectio-administration', type: 'faction', name: 'Lectio 軍政', region: 'lectio', links: ['region-lectio'] },
+  { id: 'faction-volupta', slug: 'volupta-hosts', type: 'faction', name: 'Volupta 主持者', region: 'volupta', links: ['region-volupta'] },
+];
+
 // 預設建造器：動態 import 上游模組。回傳 { group, update? }。
 export async function defaultBuild(THREE, entry, form) {
   if (entry.id === 'hall') {
