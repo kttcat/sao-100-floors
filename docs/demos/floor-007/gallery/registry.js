@@ -3,10 +3,16 @@
 // 量測邏輯可在 Node 用 stub 測試。大廳／NPC 建造函式動態載入，路徑對齊上游
 // docs/demos/floor-007/js/ 佈局；本地快照沒有這兩檔時，圖鑑會顯示載入失敗訊息。
 
+// 資料層：slug 為穩定連結鍵，region/faction/links 供圖鑑與地圖雙入口互跳；
+// poi 四欄（controller/residents/habitTell/nextMoveClue）只在地點條目填，NPC 先留 links。
 export const catalogue = [
-  { id: 'hall', name: '賭場大廳', en: 'Casino hall', category: '場景', forms: ['一般', 'eco'] },
+  { id: 'hall', slug: 'volupta-casino-hall', name: '賭場大廳', en: 'Casino hall', category: '場景', forms: ['一般', 'eco'],
+    region: 'volupta', faction: 'volupta-hosts', links: ['npc-1', 'npc-4', 'npc-8'],
+    poi: { controller: '情報戰主持者，管預測籤與評級盤', residents: ['npc-1', 'npc-4', 'npc-8'],
+           habitTell: '老手有固定習慣與前搖，情報夠可預測', nextMoveClue: '買情報看穿下一步，棋盤站位棄子牽制雙攻' } },
   ...Array.from({ length: 9 }, (_, i) => ({
-    id: `npc-${i + 1}`, name: `NPC ${i + 1}`, en: `NPC ${i + 1}`, category: 'NPC', forms: ['一般'],
+    id: `npc-${i + 1}`, slug: `casino-npc-${i + 1}`, name: `NPC ${i + 1}`, en: `NPC ${i + 1}`, category: 'NPC', forms: ['一般'],
+    region: 'volupta', faction: 'volupta-hosts', links: ['hall'],
   })),
 ];
 
