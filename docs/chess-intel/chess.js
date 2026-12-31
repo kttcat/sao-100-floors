@@ -36,9 +36,12 @@
       var m = Math.floor(r() * (k + 1)); var u = habits[k]; habits[k] = habits[m]; habits[m] = u;
     }
     var clientCol = 2 + Math.floor(r() * 2); // 2 or 3
+    var wireCols = [0,1,2,3,4,5];
+    for (var wi = wireCols.length - 1; wi > 0; wi--) { var wj = Math.floor(r() * (wi + 1)); var wt = wireCols[wi]; wireCols[wi] = wireCols[wj]; wireCols[wj] = wt; }
+    var wires = wireCols.slice(0, 3).sort(function(a,b){return a-b;}).map(function (x) { return { x: x, y: 3, active: true }; }); // 感應絲線陣列: 中段走廊3格, seed決定位置
     return {
       seed: seed, turn: 0, ap: AP_MAX, status: 'playing', log: [], intelBought: 0, augments: [], pendingAugment: null, pinBonus: 0, shield: false, intelFree: false,
-      identity: Math.floor(r() * 3), chain: 0, stealth: 0,
+      identity: Math.floor(r() * 3), chain: 0, stealth: 0, scent: 0, alarms: 0, moveStreak: 0, wires: wires, gateLocked: 0, // 嗅覺震動警戒: scent=警戒值 alarms=全場警報次數 moveStreak=主角連續移動(速度)
       client: { x: clientCol, y: H - 1 },
       guards: [{ x: clientCol - 1, y: H - 1, alive: true }, { x: clientCol + 1, y: H - 1, alive: true }],
       dealer: { x: 5, y: 0 }, // 莊家子: 不攻擊, 支配種相鄰時情報免費
@@ -105,6 +108,26 @@
       claimed[k] = true; out.push(it);
     }
     return out;
+  }
+  // 嗅覺與震動警戒(反隱身): 隱蔽擋視覺不擋嗅覺。主角移動後結算:
+  // 距任一存活守衛 <=1 格=嗅覺命中警戒+2; 連續移動>=2回合(速度快/腳步震動)且距<=2 警戒+1。
+  // 警戒>=2 觸發全場警報: 隱蔽解除、行動點-2、警戒清零; 第2次警報=被逮落敗。等待/隱蔽(放慢)警戒-1。
+  function scentCheck(s, movedClient) {
+    if (!movedClient) { s.moveStreak = 0; if (s.scent > 0) s.scent--; return; }
+    s.moveStreak = (s.moveStreak || 0) + 1;
+    var dmin = 99;
+    s.enemies.forEach(function (e) { if (e.alive !== false) dmin = Math.min(dmin, Math.abs(e.x - s.client.x) + Math.abs(e.y - s.client.y)); });
+    var gain = 0, why = '';
+    if (dmin <= 1) { gain = 2; why = '嗅覺命中(距守衛' + dmin + '格)'; }
+    else if (dmin <= 2 && s.moveStreak >= 2) { gain = 1; why = '腳步震動(連續移動' + s.moveStreak + '回合,距守衛' + dmin + '格)'; }
+    if (!gain) return;
+    s.scent = (s.scent || 0) + gain;
+    s.log.push('👃 警戒+' + gain + ' ' + why + ' 警戒值' + s.scent + '/2');
+    if (s.scent >= 2) {
+      s.scent = 0; s.alarms = (s.alarms || 0) + 1; s.stealth = 0; s.ap -= 2; s.moveStreak = 0;
+      s.log.push('🚨 全場警報x' + s.alarms + ': 隱蔽解除 行動點-2');
+      if (s.alarms >= 2) { s.status = 'lost'; s.log.push('警報兩次,主角被守衛逮住'); }
+    }
   }
   function enemyPhase(s) {
     var its = intents(s, s.turn); // turn 已遞增
@@ -180,7 +203,13 @@
       if (dist < 1 || dist > maxDist) return { ok: false, reason: 'not-adjacent', state: s0 };
       if (a.x < 0 || a.x >= W || a.y < 0 || a.y >= H) return { ok: false, reason: 'oob', state: s0 };
       if (occupied(s, a.x, a.y, a.piece)) return { ok: false, reason: 'occupied', state: s0 };
+      if (a.piece === 'client' && a.y === 0 && (s.gateLocked || 0) > 0) return { ok: false, reason: 'gate-locked', state: s0 };
       p.x = a.x; p.y = a.y;
+      if (a.piece === 'client') { var wr = (s.wires || []).find(function (w) { return w.active && w.x === a.x && w.y === a.y; });
+        if (wr) { wr.active = false; s.gateLocked = 2; s.scent = (s.scent || 0) + 1;
+          var pos0 = s.enemies.map(function (e) { return { x: e.x, y: e.y }; });
+          s.enemies.forEach(function (e, i) { var q = pos0[(i + 1) % pos0.length]; e.x = q.x; e.y = q.y; }); // 換怪物: 守衛位置輪換
+          s.log.push('🕸️ 碰觸感應絲線: 安全門鎖定2回合, 守衛換位, 警戒+1'); } }
     } else if (a.type === 'pin') {
       var g = s.guards[a.guard], en = s.enemies[a.enemy];
       if (!g || !g.alive || !en) return { ok: false, reason: 'bad-pin', state: s0 };
@@ -193,11 +222,18 @@
       if (kx >= 0 && kx < W && ky >= 0 && ky < H && !occupied(s, kx, ky, 'e' + a.enemy)) { en.x = kx; en.y = ky; }
       if (en.hp <= 0) { en.alive = false; en.pinned = 0; s.ap += 1; s.log.push('支配種對撞擊破守衛' + (a.enemy + 1) + ' 連鎖x' + s.chain + ' AP+1'); }
       else { en.pinned = 3 + (s.pinBonus || 0); s.log.push('支配種對撞守衛' + (a.enemy + 1) + ' -2HP 擊退牽制3回合 連鎖x' + s.chain); }
+    } else if (a.type === 'disarm') { var dw = (s.wires || []).find(function (w) { return w.active && w.x === a.x && w.y === a.y; });
+      if (!dw) return { ok: false, reason: 'no-wire', state: s0 };
+      var near = [s.client].concat(s.guards.filter(function (g) { return g.alive; })).some(function (p) { return Math.abs(p.x - dw.x) + Math.abs(p.y - dw.y) === 1; });
+      if (!near) return { ok: false, reason: 'not-adjacent', state: s0 };
+      dw.active = false; if (s.scent > 0) s.scent--; s.log.push('🔍 索敵偵察拆解絲線(' + dw.x + ',' + dw.y + '), 警戒-1');
     } else if (a.type === 'stealth') { if (s.stealth > 0) return { ok: false, reason: 'already-stealth', state: s0 }; s.stealth = 2; s.log.push('主角潛行隱蔽2回合'); }
     else if (a.type !== 'wait') return { ok: false, reason: 'unknown', state: s0 };
     s.ap -= 1; s.turn += 1;
+    scentCheck(s, a.type === 'move' && a.piece === 'client');
+    if (s.status === 'lost') return { ok: true, state: s };
     if (s.client.y === 0) { s.status = 'won'; s.log.push('護送主角到對岸'); return { ok: true, state: s }; }
-    enemyPhase(s); if (s.stealth > 0) s.stealth--;
+    enemyPhase(s); if (s.stealth > 0) s.stealth--; if ((s.gateLocked || 0) > 0) s.gateLocked--;
     if (s.status === 'playing' && (s.turn === 3 || s.turn === 6)) s.pendingAugment = augmentChoices(s);
     if (s.status === 'playing' && s.ap <= 0) { s.status = 'lost'; s.log.push('行動點耗盡'); }
     return { ok: true, state: s };
@@ -206,6 +242,7 @@
   function legalActions(s) {
     if (s.pendingAugment) return s.pendingAugment.map(function (id) { return { type: 'augment', id: id }; });
     var acts = [{ type: 'wait' }]; if (!s.stealth) acts.push({ type: 'stealth' });
+    (s.wires || []).forEach(function (w) { if (w.active && [s.client].concat(s.guards.filter(function(g){return g.alive;})).some(function(p){return Math.abs(p.x-w.x)+Math.abs(p.y-w.y)===1;})) acts.push({ type: 'disarm', x: w.x, y: w.y }); });
     var pieces = ['client', 'g0', 'g1'];
     pieces.forEach(function (pid) {
       var p = pid === 'client' ? s.client : s.guards[Number(pid[1])];
@@ -230,7 +267,7 @@
     return [s.client.x, s.client.y,
       s.guards.map(function (g) { return g.alive ? g.x + ',' + g.y : 'x'; }).join(';'),
       s.enemies.map(function (e) { return e.x + ',' + e.y + ',' + e.pinned + ',' + (e.immune ? 1 : 0) + ',' + (e.hp === undefined ? 3 : e.hp); }).join(';') + '|' + (s.stealth || 0),
-      s.turn % 3, s.ap, (s.pendingAugment||[]).join(','), s.pinBonus, s.shield?1:0].join('|');
+      s.turn % 3, s.ap, s.scent || 0, s.alarms || 0, s.gateLocked || 0, (s.wires||[]).map(function(w){return w.active?1:0;}).join(''), Math.min(2, s.moveStreak || 0), (s.pendingAugment||[]).join(','), s.pinBonus, s.shield?1:0].join('|');
   }
   // BFS 證明可通關(不買情報)。回傳最短行動序列或 null。
   function solve(seed, maxAp) {

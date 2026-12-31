@@ -15,7 +15,12 @@ const C=window.ChessIntel;window.__dbg=()=>({run,s});
 let seed=Number(new URLSearchParams(location.search).get('seed'))||20261231;
 let s=C.newGame(seed), sel=null, tut=0;
 // 接任務→路徑棋盤(區域節點)→怪物競技→祝福/事件→Boss節點→難度層
-let run={phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,spot:[],spotBroken:false,vote:null,msg:'怪物廄舍入口：兩大家族內鬥，競技被動手腳。接任務夜裡潛行查染紋、解陷阱，揭發陰謀。無下注。'};
+let run={phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,repExpose:0,repOrder:2,spot:[],spotBroken:false,vote:null,msg:'怪物廄舍入口：兩大家族內鬥，競技被動手腳。接任務夜裡潛行查染紋、解陷阱，揭發陰謀。'};
+// 雙軌聲望: 揭發(查線索/拆絲線/指認正確) vs 秩序(起始2,觸發警報/碰絲線扣)。三結局只借機制,不搬家族名。
+function endingText(){const e=run.repExpose||0,o=run.repOrder||0;
+ if(e>=4)return '🌅 結局·真相大白: 揭發聲望'+e+'/秩序'+o+',作弊手法全曝光,競技回歸真實實力。';
+ if(o>=2)return '🏛️ 結局·秩序維持: 揭發聲望'+e+'/秩序'+o+',未驚動全場,內鬥暫歇但黑幕未全揭。';
+ return '🌫️ 結局·沉默收場: 揭發聲望'+e+'/秩序'+o+',警報驚動後台,證據被掩蓋,下局再查。';}
 const QUESTS=[
  {id:'escort',name:'📋 護送委託',text:'主角潛行穿越競技場，支配種護衛。標準行動點。',ap:0},
  {id:'pin',name:'📋 牽制委託',text:'支配種對撞牽制守衛開路。牽制 +1 回合。',ap:0},
@@ -60,7 +65,7 @@ function runAction(a){
   if(a==='backstable'){location.search='?from=stable';return;}
   if(a.startsWith('quest:')){run.quest=a.slice(6);run.phase='infiltrate';run.msg='🌙 調查兩大家族：潛入地下廄舍，2次行動查染紋／飼料／氣味線索，摸清誰在陷阱與怪物上做手腳。';}
   else if(a.startsWith('clue:')){const id=a.slice(5);
-    if(run.clueLeft>0&&!run.clues.includes(id)){run.clues.push(id);run.clueLeft--;run.msg='線索入手（剩'+run.clueLeft+'次行動）。';if(id==='feed')unlockAffix('stim');}}
+    if(run.clueLeft>0&&!run.clues.includes(id)){run.clues.push(id);run.clueLeft--;run.repExpose=(run.repExpose||0)+1;run.msg='線索入手（剩'+run.clueLeft+'次行動）。';if(id==='feed')unlockAffix('stim');}}
   else if(a==='tobuild'){run.phase='build';run.pendingDye=dyeChoices();run.msg='🎨 染紋構築：三選一裝上支配種。';}
   else if(a.startsWith('dye:')){const id=a.slice(4);const d=DYES.find(x=>x.id===id);
     const same=run.dyes.filter(x=>DYES.find(y=>y.id===x).fx===d.fx).length;
@@ -70,12 +75,12 @@ function runAction(a){
     startBattle();}
   else if(a==='breakspot'){if(s.ap>=4&&!run.spotBroken){s.ap-=4;run.spotBroken=true;run.spot=[];run.msg='💥 解陷阱：破聚光燈！異常照明熄滅，家族手腳失效。';unlockAffix('light');fx('💥 破燈解陷阱！');}}
   else if(a.startsWith('vote:')){const v=+a.slice(5);run.vote=v;const idn=C.newGame(seed).identity;
-    if(v===idn){run.phase='clear';run.col+=100;run.msg='🗳️ 白天揭發正確！守衛'+(v+1)+'是家族安插的作弊者，陰謀曝光、內鬥停火，圖鑑解鎖，Col+100。';fx('🗳️ 揭發陰謀！');}
-    else{run.phase='clear';run.fragments=Math.max(0,run.fragments-2);run.msg='🗳️ 指認錯誤：真兇是守衛'+(idn+1)+'，陰謀未揭、競技積分-2。下局夜間多查兩大家族。';fx('🗳️ 指認錯誤');}}
-  else if(a==='restart'){const keepCol=run.col||0;run={col:keepCol,phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,spot:[],spotBroken:false,vote:null,msg:'怪物廄舍入口：兩大家族內鬥，競技被動手腳。接任務夜裡潛行查染紋、解陷阱，揭發陰謀。無下注。'};s=C.newGame(seed);sel=null;}
+    if(v===idn){run.phase='clear';run.col+=100;run.repExpose=(run.repExpose||0)+2;run.msg='🗳️ 白天揭發正確！守衛'+(v+1)+'是安插的作弊者，陰謀曝光、內鬥停火，圖鑑解鎖，Col+100。'+endingText();fx('🗳️ 揭發陰謀！');}
+    else{run.phase='clear';run.fragments=Math.max(0,run.fragments-2);run.repExpose=Math.max(0,(run.repExpose||0)-2);run.msg='🗳️ 指認錯誤：真兇是守衛'+(idn+1)+'，陰謀未揭、競技積分-2。'+endingText();fx('🗳️ 指認錯誤');}}
+  else if(a==='restart'){const keepCol=run.col||0;run={col:keepCol,phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,repExpose:0,repOrder:2,spot:[],spotBroken:false,vote:null,msg:'怪物廄舍入口：兩大家族內鬥，競技被動手腳。接任務夜裡潛行查染紋、解陷阱，揭發陰謀。'};s=C.newGame(seed);sel=null;}
   render();}
 
-const TUT=['教學 1/4：主角潛行移動往綠列，避開守衛紅色視野。','教學 2/4：買情報看守衛習慣，首購免費。','教學 3/4：支配種跨2格、相鄰守衛點守衛對撞-2HP擊退。','教學 4/4：三選一染紋強化，決賽後白天投票指認。'];
+const TUT=['教學 1/4：主角潛行往綠列;橘格嗅覺半徑隱蔽無效,連續快走震動警戒,青格絲線鄰格拆解。','教學 2/4：買情報看守衛習慣，首購免費。','教學 3/4：支配種跨2格、相鄰守衛點守衛對撞-2HP擊退。','教學 4/4：三選一染紋強化，決賽後白天投票指認。'];
 const $=id=>document.getElementById(id);let shake=0;function fx(txt){const e=$('fx');if(e){e.textContent=txt;e.style.opacity=1;setTimeout(()=>e.style.opacity=0,900);}shake=1;burst();}
 // ---------- 程序化移動音效（WebAudio 合成，零音檔）----------
 // 主角=輕腳步、支配種狼=爪步雙拍、守衛=重靴步；首次手勢解鎖（iOS），音量保守，靜音鈕可關。
@@ -212,6 +217,8 @@ function sync3d(){
   const its=C.intents(s);
   tiles.forEach(t=>{const {x,y}=t.userData;let col=y===0?0x2fae5f:((x+y)%2?0x5a3a26:0x7a5236);
     if(run.spot.some(p=>p[0]===x&&p[1]===y))col=0xf2c94c;
+    if(inBattle&&s.enemies.some(e=>e.alive!==false&&Math.abs(e.x-x)+Math.abs(e.y-y)<=1))col=0x8a4a1a; // 嗅覺半徑
+    if((s.wires||[]).some(w=>w.active&&w.x===x&&w.y===y))col=0x1a6a7a; // 感應絲線
     if(sel&&inBattle){const me=sel==='client'?s.client:s.guards[+sel[1]];if(me&&Math.abs(x-me.x)+Math.abs(y-me.y)===1&&!pieceAt(x,y))col=0x9fd88a;}
     t.material.color.setHex(col);t.material.emissive=new THREE.Color(run.spot.some(p=>p[0]===x&&p[1]===y)?0x403000:y===0?0x0d4a22:0);});
   const put=(g,p,vis)=>{g.visible=vis;targets.set(g,pos(p.x,p.y));};
@@ -278,13 +285,17 @@ function render(){
   document.querySelectorAll('[data-aug]').forEach(b=>b.onclick=()=>act({type:'augment',id:b.dataset.aug}));
   const its=C.intents(s);
   $('intel').innerHTML=battle?s.enemies.map((e,i)=>{const hb=C.HABITS[e.habit];
-    return `<div>👹 守衛${i+1}·狂暴：${e.revealed?`「${hb.name}」${hb.text} 下一步→紅圈(${its[i].x},${its[i].y})`:'習慣未揭露 '+`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}<br><small>隱藏詞條：${affixUnlocked.has(i)?'🔓「'+affixOf(i).name+'」'+affixOf(i).text:'???（'+affixOf(i).how+'）'}</small></div>`;}).join('')+'<div class="muted">主角潛行1格、支配種（狼）跨2格；選支配種點相鄰守衛＝對撞-2HP擊退牽制連鎖。🟢 綠列＝安全區，主角抵達即獲勝。</div>':'';
+    return `<div>👹 守衛${i+1}·狂暴：${e.revealed?`「${hb.name}」${hb.text} 下一步→紅圈(${its[i].x},${its[i].y})`:'習慣未揭露 '+`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}<br><small>隱藏詞條：${affixUnlocked.has(i)?'🔓「'+affixOf(i).name+'」'+affixOf(i).text:'???（'+affixOf(i).how+'）'}</small></div>`;}).join('')+'<div class="muted">主角潛行1格、支配種（狼）跨2格；選支配種點相鄰守衛＝對撞-2HP擊退牽制連鎖。🟢 綠列＝安全區'+(s.gateLocked>0?'（🚪 已鎖門'+s.gateLocked+'回合）':'')+'。👃 橘格=嗅覺半徑(隱蔽無效,警戒'+(s.scent||0)+'/2,警報'+(s.alarms||0)+'/2);連續移動近守衛震動警戒,等待放慢消退。🕸️ 青格=感應絲線,碰觸鎖門換怪物,鄰格點絲線拆解。聲望 揭發'+(run.repExpose||0)+'/秩序'+(run.repOrder||0)+'。</div>':'';
   document.querySelectorAll('[data-intel]').forEach(b=>b.onclick=()=>act({type:'intel',enemy:+b.dataset.intel}));
   $('actions').style.display=battle?'flex':'none';$('wait').disabled=s.status!=='playing';
   $('log').textContent=battle?s.log.slice(-3).join('　'):'';
   sync3d();
 }
 function act(a){if(run.phase!=='battle')return;const before=snapPos(s);const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;playMoves(before,snapPos(s));if(a.type==='pin'){fx('💥 支配種對撞 -2HP 連鎖x'+(s.chain||1));unlockAffix('wound');}if(a.type==='stealth')fx('🌑 主角潛行隱蔽');
+    if(a.type==='disarm'){run.repExpose=(run.repExpose||0)+1;fx('🔍 拆解絲線 揭發聲望+1');}
+    const lg=s.log.join(' ');if(lg.includes('碰觸感應絲線')&&!run._wireFx){run._wireFx=1;run.repOrder=Math.max(0,(run.repOrder||0)-1);fx('🕸️ 絲線觸發 鎖門換怪物');}
+    if((s.alarms||0)>(run._alarms||0)){run._alarms=s.alarms;run.repOrder=Math.max(0,(run.repOrder||0)-1);fx('🚨 全場警報 隱蔽解除');}
+    else if(lg.includes('警戒+'))fx('👃 嗅覺震動警戒上升');
   if(s.status==='won'){run.fragments+=[2,3,0][run.round];
     if(run.round>=2){run.phase='vote';run.msg='☀️ 白天公開揭發：夜間線索 '+run.clues.length+'/3，誰是家族安插的作弊者？'+(run.clues.length>=2?'線索足夠：真兇是守衛'+(C.newGame(seed).identity+1)+'。':run.clues.length===1?'線索排除守衛'+(((C.newGame(seed).identity+1)%3)+1)+'。':'無線索，憑習慣推理。');fx('☀️ 白天投票');}
     else{run.round++;run.phase='build';run.pendingDye=dyeChoices();run.msg='🏆 第'+run.round+'輪勝利，競技積分+'+[2,3,0][run.round-1]+'。染紋三選一進下一輪。';}}
@@ -293,6 +304,7 @@ function act(a){if(run.phase!=='battle')return;const before=snapPos(s);const r=C
 function tap(x,y){
   if(run.phase!=='battle'||s.status!=='playing'||s.pendingAugment)return;
   const p=pieceAt(x,y);
+  if((s.wires||[]).some(w=>w.active&&w.x===x&&w.y===y)){act({type:'disarm',x,y});return;}
   if(sel&&sel[0]==='g'&&p&&p.id[0]==='e'){act({type:'pin',guard:Number(sel[1]),enemy:Number(p.id[1])});return;}
   if(p&&(p.id==='client'||p.id[0]==='g')){sel=p.id;render();return;}
   if(sel)act({type:'move',piece:sel,x,y});
