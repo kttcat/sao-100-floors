@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { buildArenaShell } from './arena-hall.js';
 import { createGildedMaterials } from './gilded-materials.js';
+import { getSmartGltfLoader } from '../../shared/models/rig-loader.js';
 const CSS='\nhtml,body{margin:0;height:100%;overflow:hidden;background:#0c0508;font-family:system-ui,sans-serif;color:#efeadc}\n#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}\n#top{position:fixed;top:8px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;font-size:13px}\n#top span{background:rgba(14,16,20,.72);border:1px solid rgba(255,40,70,.55);border-radius:8px;padding:3px 9px}\n#top b{font-size:14px}\n#panel{position:fixed;left:8px;right:8px;bottom:8px;max-height:40vh;overflow:auto;background:rgba(20,6,10,.86);border:1px solid rgba(255,40,70,.45);border-radius:12px;padding:8px 10px;font-size:13px;box-sizing:border-box;backdrop-filter:blur(4px)}\nbutton{background:#2a1216;color:#efeadc;border:1px solid #5a5f6a;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer;text-align:left}\nbutton:disabled{opacity:.4}button.hot{border-color:#ff2a4a;box-shadow:0 0 8px rgba(255,30,60,.5)}\n.row{display:flex;gap:6px;flex-wrap:wrap;margin:5px 0}.row button{flex:1 1 140px}\nsmall{color:#b9b4a4}.msg{margin:2px 0 4px}.muted{color:#b9b4a4}\n.intel{display:grid;gap:4px;margin:4px 0}.intel div{background:rgba(40,44,52,.6);border-radius:6px;padding:4px 6px}\n.path{display:inline-flex;gap:4px;margin-right:8px}.node{padding:1px 6px;border:1px solid #444;border-radius:6px}.node.cur{border-color:#ff2a4a;color:#ff6b80}.node.done{opacity:.45}\n#tut{color:#ff6b80}\n#fx{position:fixed;top:18%;left:50%;transform:translateX(-50%);font-size:26px;font-weight:800;color:#ffdf6b;text-shadow:0 0 14px #ff1a3c,0 2px 2px #000;pointer-events:none;opacity:0;transition:opacity .15s;z-index:5;text-align:center}\n@media (min-width:900px){\n  #panel{left:auto;right:16px;top:56px;bottom:16px;width:380px;max-height:none;font-size:14px;padding:12px 14px}\n  #top{right:420px;font-size:14px}\n}\n';
 const BODY='\n<canvas id="c"></canvas><div id="fx"></div>\n<div id="top"></div>\n<div id="panel"><div id="run"></div><div id="tut"></div><div id="aug"></div><div id="intel" class="intel"></div>\n<div class="row" id="actions"><button id="wait">等待一回合</button><button id="stealth">🌑 主角潛行隱蔽</button><button id="restart">重開（同 seed）</button><button id="newseed">新局（重排）</button><button id="back">回 F007 主場景</button></div>\n<div id="log" class="muted"></div></div>\n';
 export async function startDyeMode(){
@@ -126,7 +127,17 @@ function token(kind,i){const g=new THREE.Group();let body;
   else{body=new THREE.Mesh(new THREE.CylinderGeometry(.12,.2,.7,8),new THREE.MeshStandardMaterial({color:0x5a4a3a}));body.position.y=.35;
     const l=new THREE.Mesh(new THREE.SphereGeometry(.18,12,8),new THREE.MeshStandardMaterial({color:0xffb347,emissive:0xff8a20,emissiveIntensity:1.5}));l.position.y=.85;g.add(l);}
   body.castShadow=true;g.add(body);const tx={client:'主角·潛行',guard:'支配種'+(i+1),enemy:'守衛'+(i+1),dealer:'情報商'}[kind];
-  const lb=label(tx,kind==='enemy'?'#ffb1a6':kind==='guard'?'#a9d0ff':'#ffe29a');lb.position.y=1.55;g.add(lb);g.userData={kind,i,lb,base:tx};g.scale.setScalar(kind==='guard'?1.9:1.35);S.add(g);return g;}
+  const lb=label(tx,kind==='enemy'?'#ffb1a6':kind==='guard'?'#a9d0ff':'#ffe29a');lb.position.y=kind==='dealer'?1.55:2.05;g.add(lb);g.userData={kind,i,lb,base:tx};g.scale.setScalar(kind==='dealer'?1.35:1);S.add(g);
+  // 共用模型（docs/shared/models）：支配種=狼、守衛=城門守衛、主角=玩家角色；載入前以簡化棋子佔位，失敗保留佔位
+  const GLB={guard:['../../shared/models/monsters/monster_reedshade_wolf_low.glb',1.15],
+    enemy:['../../shared/models/npcs/npc_town_gate_guard.glb',1.75],
+    client:['../../shared/models/players/hero_kirito_low.glb',1.72]}[kind];
+  if(GLB)getSmartGltfLoader().load(GLB[0],gltf=>{const m=gltf.scene;m.updateMatrixWorld(true);
+    const box=new THREE.Box3().setFromObject(m),size=new THREE.Vector3(),cen=new THREE.Vector3();box.getSize(size);box.getCenter(cen);
+    const sc=GLB[1]/Math.max(.001,size.y);m.scale.setScalar(sc);m.position.set(-cen.x*sc,-box.min.y*sc,-cen.z*sc);
+    m.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;n.frustumCulled=false;}});
+    g.remove(body);g.add(m);g.userData.model=true;},undefined,()=>{});
+  return g;}
 const T={client:token('client'),g:[token('guard',0),token('guard',1)],e:[0,1,2].map(i=>token('enemy',i)),dealer:token('dealer')};
 // 意圖標記、選取環、聚光燈
 const ringG=new THREE.RingGeometry(.45,.62,24);
@@ -153,7 +164,7 @@ function sync3d(){
   const put=(g,p,vis)=>{g.visible=vis;targets.set(g,pos(p.x,p.y));};
   put(T.client,s.client,inBattle);T.g.forEach((g,i)=>put(g,s.guards[i],inBattle&&s.guards[i].alive));
   T.e.forEach((g,i)=>{const e=s.enemies[i];put(g,e,inBattle);const tx=g.userData.base+' HP'+Math.max(0,e.hp===undefined?3:e.hp)+(e.alive===false?' 擊破':e.pinned?' 牽制'+e.pinned:'')+(e.revealed?' ·'+C.HABITS[e.habit].name:'');
-    if(g.userData.cur!==tx){g.remove(g.userData.lb);g.userData.lb=label(tx,'#ffb1a6');g.userData.lb.scale.set(1.6,.32,1);g.userData.lb.position.y=1.55;g.add(g.userData.lb);g.userData.cur=tx;}});
+    if(g.userData.cur!==tx){g.remove(g.userData.lb);g.userData.lb=label(tx,'#ffb1a6');g.userData.lb.scale.set(1.6,.32,1);g.userData.lb.position.y=2.05;g.add(g.userData.lb);g.userData.cur=tx;}});
   put(T.dealer,s.dealer,inBattle);
   cones.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.alive!==false&&s.status==='playing';if(m.visible){const v=pos(e.x,e.y),cv2=pos(s.client.x,s.client.y);m.position.set((v.x+cv2.x)/2,.7,(v.z+cv2.z)/2);m.lookAt(cv2.x,.7,cv2.z);m.rotateX(-Math.PI/2);}});
   intentMk.forEach((m,i)=>{const show=inBattle&&s.status==='playing'&&s.enemies[i].revealed&&!its[i].pinned;m.visible=show;if(show)m.position.set(pos(its[i].x,its[i].y).x,.1,pos(its[i].x,its[i].y).z);});
@@ -201,7 +212,7 @@ function render(){
   document.querySelectorAll('[data-aug]').forEach(b=>b.onclick=()=>act({type:'augment',id:b.dataset.aug}));
   const its=C.intents(s);
   $('intel').innerHTML=battle?s.enemies.map((e,i)=>{const hb=C.HABITS[e.habit];
-    return `<div>♟ 守衛${i+1}：${e.revealed?`「${hb.name}」${hb.text} 下一步→紅圈(${its[i].x},${its[i].y})`:'習慣未揭露 '+`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}</div>`;}).join('')+'<div class="muted">主角（金）潛行1格、支配種（藍大）跨2格；選支配種點相鄰守衛＝對撞-2HP擊退牽制連鎖。主角到最遠綠列。</div>':'';
+    return `<div>♟ 守衛${i+1}：${e.revealed?`「${hb.name}」${hb.text} 下一步→紅圈(${its[i].x},${its[i].y})`:'習慣未揭露 '+`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}</div>`;}).join('')+'<div class="muted">主角潛行1格、支配種（狼）跨2格；選支配種點相鄰守衛＝對撞-2HP擊退牽制連鎖。主角到最遠綠列。</div>':'';
   document.querySelectorAll('[data-intel]').forEach(b=>b.onclick=()=>act({type:'intel',enemy:+b.dataset.intel}));
   $('actions').style.display=battle?'flex':'none';$('wait').disabled=s.status!=='playing';
   $('log').textContent=battle?s.log.slice(-3).join('　'):'';
