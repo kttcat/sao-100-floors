@@ -1,7 +1,8 @@
 // white-cliffs.js — 西南岸白堊崖（多佛白崖式）：白面、水平燧石暗帶、崖頂綠草帽、崖腳碎石灘。
 // 座標與高度的單一來源在本檔：map-sites.js 的 siteLand() 引用 cliffLand()，畫面與走路讀同一組數。
 // 崖線西起主島西南角、東止鹽田西側，避開南灣港灣與古堡；西溪出口處留一缺口（懸谷），溪水在此入海。
-// 效能：崖面／草帽／碎石灘／燈塔合併成一張頂點色幾何（1 draw），落石 instanced（1 draw），共 2 draw calls。
+// 效能：崖面／草帽／碎石灘合併成一張頂點色幾何（1 draw），落石 instanced（1 draw），共 2 draw calls。
+// 燈塔、步道、觀景台、海蝕柱、潮池在 cliff-walk.js。
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smoothstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -55,15 +56,22 @@ export function cliffLand(x, z, h) {
   const w = endFade * reach;
   if (w <= 0) return h;
   const target = cliffProfile(s, top);
-  const shaped = s < 0 ? Math.max(h, target) : s < WHITE_CLIFFS.faceRun ? target : Math.min(h, target);
+  // 崖腳先留一道可涉水的碎石淺灘（約 8m），再併入原海床：落水處是淺灘，不會一步踩進深海
+  const shaped = s < 0 ? Math.max(h, target) : s < WHITE_CLIFFS.faceRun ? target : lerp(target, Math.min(h, target), smoothstep(9, 21, s - WHITE_CLIFFS.faceRun));
   return lerp(h, shaped, w);
+}
+
+/** 白崖一帶的可走範圍：崖頂草原、沖溝與崖腳碎石灘（崖面由陡階規則擋下，深水由水深擋下）。 */
+export function onCliffTop(x, z) {
+  if (x < -182 || x > -74 || z < 50 || z > 150) return false;
+  const { s, t } = cliffInfo(x, z); return t > .02 && s > -72 && s < 26;
 }
 
 // ── 畫面 ──────────────────────────────────────────────────────────────
 // 沿崖線取樣成帶：草帽（綠）→ 崖面（白，兩條燧石暗帶）→ 碎石灘（灰白）。
 // 崖面帶貼在高度剖面海側 0.35m 外，蓋住地形網格的陡坡色，不與地形 z-fight。
 const ROWS = [ // [s 偏移, 高度比例(1=崖頂,0=崖腳), 顏色]
-  [-16, 1.0, 0x6d9450], [-6, 1.0, 0x759a54], [-0.2, 1.0, 0x7fa35c],   // 草帽
+  [-1.4, 0.995, 0x7a9c56], [-0.2, 1.0, 0x7fa35c],   // 草帽（崖頂草地本身由 joint-ground.js 上色）
   [1.1, 0.97, 0xf6f2e4], [1.9, 0.8, 0xf1ecdc], [2.7, 0.66, 0xece5d2],
   [3.05, 0.62, 0x4c463e], [3.3, 0.58, 0xf3eee0],                        // 燧石帶一
   [4.1, 0.4, 0xe9e1cc], [4.7, 0.3, 0xe4dbc4],
@@ -87,10 +95,10 @@ function sampleLine(step) {
 
 const jitter = (i, k) => Math.sin(i * 12.9898 + k * 78.233) * 0.5; // 確定性抖動，崖面不像切紙
 
-export function buildWhiteCliffs(THREE, scene, { eco = false } = {}) {
+export function buildWhiteCliffs(THREE, scene, { eco = false, cap = () => Infinity } = {}) {
   const group = new THREE.Group(); group.name = 'white-cliffs'; scene.add(group);
   const pts = sampleLine(eco ? 6 : 3.5);
-  const pos = [], col = [], idx = [], c = new THREE.Color();
+  const pos = [], col = [], idx = [], cut = [], c = new THREE.Color();
   pts.forEach((p, i) => {
     const t = i / (pts.length - 1), fade = smoothstep(0, 0.1, t) * smoothstep(1, 0.9, t);
     ROWS.forEach(([s, f, hex], r) => {
@@ -98,7 +106,7 @@ export function buildWhiteCliffs(THREE, scene, { eco = false } = {}) {
       const j = face ? jitter(i, r) * 0.9 : jitter(i, r) * 0.25;
       const rawY = f >= 1 ? cliffProfile(s, p.top) + 0.06
         : lerp(WHITE_CLIFFS.shoreY, p.top, f) + (face ? jitter(r, i) * 0.35 : 0);
-      const y = WHITE_CLIFFS.shoreY + (rawY - WHITE_CLIFFS.shoreY) * fade;
+      const y = WHITE_CLIFFS.shoreY + (rawY - WHITE_CLIFFS.shoreY) * fade; cut.push(cap(p.x + p.nx * s, p.z + p.nz * s) < y - .3); // 沖溝切過處不鋪崖面，讓給地形
       pos.push(p.x + p.nx * (s + j), y, p.z + p.nz * (s + j));
       c.setHex(hex).multiplyScalar(0.94 + 0.1 * Math.abs(jitter(i * 3, r)));
       col.push(c.r, c.g, c.b);
@@ -107,23 +115,8 @@ export function buildWhiteCliffs(THREE, scene, { eco = false } = {}) {
   const R = ROWS.length;
   for (let i = 1; i < pts.length; i++) for (let r = 1; r < R; r++) {
     const a = (i - 1) * R + r - 1, b = i * R + r - 1;
-    idx.push(a, a + 1, b, b, a + 1, b + 1); // 法線朝海（南）
+    if (!cut[a] && !cut[b] && !cut[a + 1] && !cut[b + 1]) idx.push(a, a + 1, b, b, a + 1, b + 1); // 法線朝海（南）
   }
-  // 燈塔：白塔身＋黑燈室＋紅頂，盒體併入同一張幾何（不另開 draw call）
-  const pushBox = (cx, cy, cz, w, h, d, hex) => {
-    const base = pos.length / 3, x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, y1 = cy + h;
-    const v = [[x0, cy, z0], [x1, cy, z0], [x1, cy, z1], [x0, cy, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]];
-    v.forEach(([x, y, z]) => { pos.push(x, y, z); c.setHex(hex); col.push(c.r, c.g, c.b); });
-    [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]
-      .forEach(([a, b, cc, d2]) => idx.push(base + a, base + cc, base + b, base + a, base + d2, base + cc));
-  };
-  const lh = WHITE_CLIFFS.lighthouse, lhTop = cliffInfo(lh.x, lh.z).top;
-  pushBox(lh.x, lhTop - 0.4, lh.z, 3.4, 1.2, 3.4, 0xd8d0ba);
-  pushBox(lh.x, lhTop + 0.8, lh.z, 2.2, 7.5, 2.2, 0xf6f2e4);
-  pushBox(lh.x, lhTop + 8.3, lh.z, 2.7, 0.5, 2.7, 0x3c3833);
-  pushBox(lh.x, lhTop + 8.8, lh.z, 1.7, 1.7, 1.7, 0xffe2ae);
-  pushBox(lh.x, lhTop + 10.5, lh.z, 2.3, 0.9, 2.3, 0x8e2f26);
-
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));

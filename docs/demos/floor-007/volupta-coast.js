@@ -88,7 +88,7 @@ export function buildCoast(THREE, scene, M0, world, { eco = false } = {}) {
     const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = .8 + .34 * Math.sin(p.getX(i) * 5.1 + p.getY(i) * 7.3) * Math.cos(p.getZ(i) * 6.1); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } g.computeVertexNormals();
     const m = new THREE.InstancedMesh(g, S({ color: 0xffffff, roughness: .95, flatShading: true }), spots.length), d = new THREE.Object3D(), c = new THREE.Color(); spots.forEach(([x, z, h], i) => { const k = .5 + R() * R() * 1.7; d.position.set(x, h + k * .12, z); d.rotation.set(R() * .5, R() * TAU, R() * .5); d.scale.set(k * (1 + R() * .5), k * .72, k); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, c.setHex([0xcdc2ab, 0xb9ad96, 0xd9cfba][i % 3]).multiplyScalar(.86 + R() * .2)); }); m.castShadow = m.receiveShadow = true; m.name = 'coast-rocks'; m.userData.noMerge = true; group.add(m); }
   M.lamp ??= S({ color: 0xffffff, emissive: 0xffc27a, emissiveIntensity: .7, roughness: .5 });
-  K.flush({ reach: 70, noShadow: ['pane', 'roundPane', 'baluster', 'balusterLo', 'shell', 'ribs', 'ring', 'rocaille', 'broken', 'urn', 'finial', 'pyr'] });
+  K.flush({ reach: 70, bake: true, noShadow: ['pane', 'roundPane', 'baluster', 'balusterLo', 'shell', 'ribs', 'ring', 'rocaille', 'broken', 'urn', 'finial', 'pyr'] });
   return { group, setNight(k) { M.lamp.emissiveIntensity = .5 + k * 2; } };
 }
 /** 城區石地在南灣讓出缺口：三層鋪面共用的裁切（與 map-sites.js 的 inCove 同一條折線）。 */
