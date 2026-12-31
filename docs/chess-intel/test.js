@@ -25,11 +25,12 @@ ok(solved >= 27, 'at least 27/30 seeds solvable without intel');
 {
   let s = C.newGame(7);
   for (let i = 0; i < 3; i++) s = C.applyAction(s, { type: 'intel', enemy: i }).state;
-  ok(s.ap === C.AP_MAX - 3, 'intel costs AP (情報即步數): ap=' + s.ap);
+  ok(s.ap === C.AP_MAX - 2, 'intel costs AP (情報即步數): ap=' + s.ap);
   let allMatch = true;
   for (let t = 0; t < 5 && s.status === 'playing'; t++) {
     const predicted = C.intents(s);
     const before = s.enemies.map(e => ({ pinned: e.pinned }));
+    if (s.pendingAugment) s = C.applyAction(s, { type: 'augment', id: s.pendingAugment[0] }).state;
     s = C.applyAction(s, { type: 'wait' }).state;
     s.enemies.forEach((e, i) => {
       // pinned 敵人不動; 其餘應落在預測格 (除非前一位老手移動改變阻擋, 記錄之)
@@ -41,7 +42,7 @@ ok(solved >= 27, 'at least 27/30 seeds solvable without intel');
 // 4. 情報買滿仍可通關 (AP 16-3=13)
 {
   let n = 0;
-  for (let seed = 1; seed <= 30; seed++) if (C.solve(seed, C.AP_MAX - 3)) n++;
+  for (let seed = 1; seed <= 30; seed++) if (C.solve(seed, C.AP_MAX - 2)) n++;
   console.log(`solvable after buying all intel (AP 13): ${n}/30`);
   ok(n >= 20, 'buying all intel does not make game unwinnable (>=20/30)');
 }
@@ -50,5 +51,17 @@ ok(solved >= 27, 'at least 27/30 seeds solvable without intel');
   const s = C.newGame(1);
   ok(!C.applyAction(s, { type: 'move', piece: 'client', x: 0, y: 0 }).ok, 'illegal move rejected');
   ok(!C.applyAction(s, { type: 'intel', enemy: 99 }).ok, 'bad intel target rejected');
+}
+
+// 6. 調易: AP20、首購免費、三選一
+{
+  const s0 = C.newGame(7);
+  ok(C.AP_MAX === 20 && s0.ap === 20, 'AP 20');
+  ok(C.intelPrice(s0) === 0, 'first intel free');
+  let s = s0;
+  for (let i = 0; i < 3 && s.status === 'playing' && !s.pendingAugment; i++) s = C.applyAction(s, { type: 'wait' }).state;
+  ok(!!s.pendingAugment && s.pendingAugment.length === 3, 'augment 3-choice at turn 3: ' + s.pendingAugment);
+  const r = C.applyAction(s, { type: 'augment', id: s.pendingAugment[0] });
+  ok(r.ok && !r.state.pendingAugment, 'augment applied');
 }
 process.exit(fail ? 1 : 0);

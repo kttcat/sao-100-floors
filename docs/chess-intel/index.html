@@ -20,7 +20,7 @@ button:disabled{opacity:.45}
 </style></head><body><main>
 <h1>情報棋局（原型）</h1>
 <div class="sub">表面賭城，實際棋局。護送委託人🧳到對岸（綠列）。老手按習慣行動、可預測；買情報耗行動點。點選棋子→點相鄰格移動；怪物子相鄰老手可牽制。</div>
-<div id="hud"></div>
+<div id="tutorial" class="card"></div><div id="hud"></div><div id="augment"></div>
 <div id="board"></div>
 <div class="row">
 <button id="wait">等待一回合</button>
@@ -34,7 +34,8 @@ button:disabled{opacity:.45}
 <script>
 const C=window.ChessIntel;
 let seed=Number(new URLSearchParams(location.search).get('seed'))||20261231;
-let s=C.newGame(seed), sel=null;
+let s=C.newGame(seed), sel=null, tut=0;
+const TUT=['教學 1/4：點委託人🧳，再點相鄰格往綠列移動。','教學 2/4：買情報看老手習慣，首購免費。','教學 3/4：怪物子🐺相鄰老手時點老手牽制。','教學 4/4：第 3/6 回合三選一強化，構築你的打法。'];
 const $=id=>document.getElementById(id);
 function pieceAt(x,y){
   if(s.client.x===x&&s.client.y===y)return{icon:'🧳',tag:'委託人',id:'client'};
@@ -44,6 +45,10 @@ function pieceAt(x,y){
   return null;
 }
 function render(){
+  $('tutorial').innerHTML=tut<TUT.length?TUT[tut]+' <button id="tutnext">下一步</button> <button id="tutskip">跳過教學</button>':'';
+  if(tut<TUT.length){$('tutnext').onclick=()=>{tut++;render();};$('tutskip').onclick=()=>{tut=99;render();};}
+  $('augment').innerHTML=s.pendingAugment?'<div class="card"><b>三選一強化</b><div class="row">'+s.pendingAugment.map(id=>{const a=C.AUGMENTS.find(x=>x.id===id);return `<button data-aug="${id}">${a.name}：${a.text}</button>`;}).join('')+'</div></div>':'';
+  document.querySelectorAll('[data-aug]').forEach(b=>b.onclick=()=>act({type:'augment',id:b.dataset.aug}));
   $('hud').innerHTML=`<span>seed ${s.seed}</span><span>回合 ${s.turn}</span><span>行動點 ${s.ap}</span><span>${s.status==='won'?'🏆 破局':s.status==='lost'?'✖ 被讀穿':'進行中'}</span>`;
   const its=C.intents(s), intentMap={};
   its.forEach((it,i)=>{if(s.enemies[i].revealed)intentMap[it.x+','+it.y]='→'+(i+1);});

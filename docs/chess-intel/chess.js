@@ -6,7 +6,7 @@
   else root.ChessIntel = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var W = 6, H = 7, AP_MAX = 16;
+  var W = 6, H = 7, AP_MAX = 20;
   var HABITS = [
     { id: 'midline', name: '搶中線', text: '落後必搶中線: 先往中央兩欄靠, 到中線後直線逼近委託人。' },
     { id: 'charger', name: '直線衝鋒', text: '與委託人同欄時衝 2 格, 否則橫移 1 格對齊委託人欄位。' },
@@ -37,7 +37,7 @@
     }
     var clientCol = 2 + Math.floor(r() * 2); // 2 or 3
     return {
-      seed: seed, turn: 0, ap: AP_MAX, status: 'playing', log: [],
+      seed: seed, turn: 0, ap: AP_MAX, status: 'playing', log: [], intelBought: 0, augments: [], pendingAugment: null, pinBonus: 0, shield: false, intelFree: false,
       client: { x: clientCol, y: H - 1 },
       guards: [{ x: clientCol - 1, y: H - 1, alive: true }, { x: clientCol + 1, y: H - 1, alive: true }],
       dealer: { x: 5, y: 0 }, // 莊家子: 不攻擊, 怪物子相鄰時情報免費
@@ -116,7 +116,7 @@
       s.guards.forEach(function (g) {
         if (g.alive && g.x === e.x && g.y === e.y) { g.alive = false; s.log.push('怪物子棄子擋下老手'); }
       });
-      if (e.x === s.client.x && e.y === s.client.y) { s.status = 'lost'; s.log.push('委託人被老手逮住'); }
+      if (e.x === s.client.x && e.y === s.client.y) { if (s.shield) { s.shield = false; e.y = Math.max(0, e.y - 2); s.log.push('提燈庇護抵擋一次'); } else { s.status = 'lost'; s.log.push('委託人被老手逮住'); } }
     });
   }
 
@@ -124,7 +124,20 @@
   //       | {type:'intel',enemy:n} | {type:'wait'}
   // 情報即步數: intel 耗 1 AP 且不觸發老手行動(買情報是思考, 不是落子);
   // 但 AP 總量有限, 買越多能走的步越少。莊家子相鄰怪物子時情報免費。
+  var AUGMENTS = [
+    { id: 'ap4', name: '潮汐步', text: '行動點 +4' },
+    { id: 'pin1', name: '鐵索', text: '牽制持續 +1 回合' },
+    { id: 'shield', name: '提燈庇護', text: '委託人被逮住時抵擋一次' },
+    { id: 'intel', name: '情報網', text: '情報全免費' },
+    { id: 'revive', name: '喚回', text: '復活一隻怪物子（無陣亡則 +2 行動點）' }
+  ];
+  function augmentChoices(s) {
+    var r = rng(s.seed + s.turn * 7919), pool = AUGMENTS.slice(), out = [];
+    for (var i = 0; i < 3; i++) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0].id);
+    return out;
+  }
   function intelPrice(s) {
+    if (s.intelBought === 0 || s.intelFree) return 0; // 首購免費
     var near = s.guards.some(function (g) {
       return g.alive && Math.abs(g.x - s.dealer.x) + Math.abs(g.y - s.dealer.y) === 1;
     });
@@ -133,12 +146,25 @@
   function applyAction(s0, a) {
     var s = clone(s0);
     if (s.status !== 'playing') return { ok: false, reason: 'game-over', state: s0 };
+    if (a.type === 'augment') {
+      if (!s.pendingAugment || s.pendingAugment.indexOf(a.id) < 0) return { ok: false, reason: 'bad-augment', state: s0 };
+      s.augments.push(a.id); s.pendingAugment = null;
+      if (a.id === 'ap4') s.ap += 4;
+      else if (a.id === 'pin1') s.pinBonus += 1;
+      else if (a.id === 'shield') s.shield = true;
+      else if (a.id === 'intel') s.intelFree = true;
+      else if (a.id === 'revive') { var dead = s.guards.find(function (g) { return !g.alive; });
+        if (dead) { dead.alive = true; dead.x = s.client.x; dead.y = Math.min(H - 1, s.client.y + 1); } else s.ap += 2; }
+      s.log.push('強化: ' + a.id);
+      return { ok: true, state: s };
+    }
+    if (s.pendingAugment) return { ok: false, reason: 'choose-augment', state: s0 };
     if (a.type === 'intel') {
       var e = s.enemies[a.enemy];
       if (!e || e.revealed) return { ok: false, reason: 'already-revealed', state: s0 };
       var price = intelPrice(s);
       if (s.ap < price) return { ok: false, reason: 'no-ap', state: s0 };
-      s.ap -= price; e.revealed = true;
+      s.ap -= price; s.intelBought++; e.revealed = true;
       s.log.push('情報: 老手' + (a.enemy + 1) + ' 習慣「' + HABITS[e.habit].name + '」');
       if (s.ap <= 0) s.status = 'lost';
       return { ok: true, state: s };
@@ -156,16 +182,18 @@
       if (!g || !g.alive || !en) return { ok: false, reason: 'bad-pin', state: s0 };
       if (Math.abs(g.x - en.x) + Math.abs(g.y - en.y) !== 1) return { ok: false, reason: 'not-adjacent', state: s0 };
       if (en.pinned > 0 || en.immune) return { ok: false, reason: 'pin-immune', state: s0 };
-      en.pinned = 2; s.log.push('牽制老手' + (a.enemy + 1) + ' 兩回合');
+      en.pinned = 2 + (s.pinBonus || 0); s.log.push('牽制老手' + (a.enemy + 1) + ' 兩回合');
     } else if (a.type !== 'wait') return { ok: false, reason: 'unknown', state: s0 };
     s.ap -= 1; s.turn += 1;
     if (s.client.y === 0) { s.status = 'won'; s.log.push('護送委託人到對岸'); return { ok: true, state: s }; }
     enemyPhase(s);
+    if (s.status === 'playing' && (s.turn === 3 || s.turn === 6)) s.pendingAugment = augmentChoices(s);
     if (s.status === 'playing' && s.ap <= 0) { s.status = 'lost'; s.log.push('行動點耗盡'); }
     return { ok: true, state: s };
   }
 
   function legalActions(s) {
+    if (s.pendingAugment) return s.pendingAugment.map(function (id) { return { type: 'augment', id: id }; });
     var acts = [{ type: 'wait' }];
     var pieces = ['client', 'g0', 'g1'];
     pieces.forEach(function (pid) {
@@ -190,15 +218,17 @@
     return [s.client.x, s.client.y,
       s.guards.map(function (g) { return g.alive ? g.x + ',' + g.y : 'x'; }).join(';'),
       s.enemies.map(function (e) { return e.x + ',' + e.y + ',' + e.pinned + ',' + (e.immune ? 1 : 0); }).join(';'),
-      s.turn % 3, s.ap].join('|');
+      s.turn % 3, s.ap, (s.pendingAugment||[]).join(','), s.pinBonus, s.shield?1:0].join('|');
   }
   // BFS 證明可通關(不買情報)。回傳最短行動序列或 null。
   function solve(seed, maxAp) {
     var start = newGame(seed); if (maxAp) start.ap = maxAp;
     var seen = {}; seen[stateKey(start)] = true;
-    var queue = [{ s: start, path: [] }], qhead = 0;
-    while (qhead < queue.length) {
-      var cur = queue[qhead++];
+    var queue = [{ s: start, path: [], score: start.client.y * 10 }];
+    var iter = 0;
+    while (queue.length && iter++ < 200000) {
+      queue.sort(function (a, b) { return a.score - b.score; });
+      var cur = queue.shift();
       var acts = legalActions(cur.s);
       for (var i = 0; i < acts.length; i++) {
         var r = applyAction(cur.s, acts[i]);
@@ -207,12 +237,13 @@
         if (r.state.status === 'won') return path;
         if (r.state.status !== 'playing') continue;
         var k = stateKey(r.state);
-        if (!seen[k]) { seen[k] = true; queue.push({ s: r.state, path: path }); }
+        if (!seen[k]) { seen[k] = true;
+          queue.push({ s: r.state, path: path, score: r.state.client.y * 10 + path.length - r.state.guards.filter(function(g){return g.alive;}).length * 2 }); }
       }
     }
     return null;
   }
   return { W: W, H: H, AP_MAX: AP_MAX, HABITS: HABITS, newGame: newGame,
     applyAction: applyAction, enemyIntent: enemyIntent, intents: intents, intelPrice: intelPrice,
-    legalActions: legalActions, solve: solve, clone: clone };
+    legalActions: legalActions, solve: solve, clone: clone, AUGMENTS: AUGMENTS, augmentChoices: augmentChoices };
 });

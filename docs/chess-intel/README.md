@@ -1,7 +1,7 @@
 # F007 情報棋局最小原型（2026-12-31）
 
 規格：private `kttcat/muse-rules-index` #79（含 4 則補充：賭桌場景化不可下注、大廳=局外基地、局內怪物鬥技場操作怪物棋子、公開意圖/前搖、情報價格不隨消費浮動）。
-狀態：fork 試玩分支 `floor-007-chess-intel-20261231`，未開 upstream（#1159 佔 demo 名額）。Pages 切此分支 /docs 後開 `/chess-intel/` 試玩。
+狀態：local 原型完成，未開 upstream、未推 fork。#1145 已合併（demo 名額釋放），但 upstream 施工仍待 uyu 批。
 
 ## 怎麼玩
 開 `index.html?seed=7`（任意 seed）。6×7 棋盤，護送委託人到對岸（綠列）。
