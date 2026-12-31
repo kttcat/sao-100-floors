@@ -5,7 +5,7 @@ import { buildArenaShell } from './arena-hall.js';
 import { createGildedMaterials } from './gilded-materials.js';
 import { getSmartGltfLoader } from '../../shared/models/rig-loader.js';
 const CSS='\nhtml,body{margin:0;height:100%;overflow:hidden;background:#0c0508;font-family:system-ui,sans-serif;color:#efeadc}\n#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}\n#top{position:fixed;top:8px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;font-size:13px}\n#top span{background:rgba(14,16,20,.72);border:1px solid rgba(255,40,70,.55);border-radius:8px;padding:3px 9px}\n#top b{font-size:14px}\n#panel{position:fixed;left:8px;right:8px;bottom:8px;max-height:40vh;overflow:auto;background:rgba(20,6,10,.86);border:1px solid rgba(255,40,70,.45);border-radius:12px;padding:8px 10px;font-size:13px;box-sizing:border-box;backdrop-filter:blur(4px)}\nbutton{background:#2a1216;color:#efeadc;border:1px solid #5a5f6a;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer;text-align:left}\nbutton:disabled{opacity:.4}button.hot{border-color:#ff2a4a;box-shadow:0 0 8px rgba(255,30,60,.5)}\n.row{display:flex;gap:6px;flex-wrap:wrap;margin:5px 0}.row button{flex:1 1 140px}\nsmall{color:#b9b4a4}.msg{margin:2px 0 4px}.muted{color:#b9b4a4}\n.intel{display:grid;gap:4px;margin:4px 0}.intel div{background:rgba(40,44,52,.6);border-radius:6px;padding:4px 6px}\n.path{display:inline-flex;gap:4px;margin-right:8px}.node{padding:1px 6px;border:1px solid #444;border-radius:6px}.node.cur{border-color:#ff2a4a;color:#ff6b80}.node.done{opacity:.45}\n#tut{color:#ff6b80}\n#fx{position:fixed;top:18%;left:50%;transform:translateX(-50%);font-size:26px;font-weight:800;color:#ffdf6b;text-shadow:0 0 14px #ff1a3c,0 2px 2px #000;pointer-events:none;opacity:0;transition:opacity .15s;z-index:5;text-align:center}\n@media (min-width:900px){\n  #panel{left:auto;right:16px;top:56px;bottom:16px;width:380px;max-height:none;font-size:14px;padding:12px 14px}\n  #top{right:420px;font-size:14px}\n}\n';
-const BODY='\n<canvas id="c"></canvas><div id="fx"></div>\n<div id="top"></div>\n<div id="panel"><div id="run"></div><div id="tut"></div><div id="aug"></div><div id="intel" class="intel"></div>\n<div class="row" id="actions"><button id="wait">等待一回合</button><button id="stealth">🌑 主角潛行隱蔽</button><button id="restart">重開（同 seed）</button><button id="newseed">新局（重排）</button><button id="back">回 F007 主場景</button></div>\n<div id="log" class="muted"></div></div>\n';
+const BODY='\n<canvas id="c"></canvas><div id="fx"></div>\n<div id="top"></div>\n<div id="panel"><div id="run"></div><div id="tut"></div><div id="aug"></div><div id="intel" class="intel"></div>\n<div class="row" id="actions"><button id="wait">等待一回合</button><button id="stealth">🌑 主角潛行隱蔽</button><button id="mute">🔊 音效開</button><button id="restart">重開（同 seed）</button><button id="newseed">新局（重排）</button><button id="back">回 F007 主場景</button></div>\n<div id="log" class="muted"></div></div>\n';
 export async function startDyeMode(){
   await new Promise((ok,ng)=>{const sc=document.createElement('script');sc.src='../../chess-intel/chess.js';sc.onload=ok;sc.onerror=ng;document.head.appendChild(sc);});
   document.body.innerHTML=BODY;const st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);document.title='F007 染紋競技（地下鬥技場）';
@@ -70,6 +70,35 @@ function runAction(a){
 
 const TUT=['教學 1/4：主角潛行移動往綠列，避開守衛紅色視野。','教學 2/4：買情報看守衛習慣，首購免費。','教學 3/4：支配種跨2格、相鄰守衛點守衛對撞-2HP擊退。','教學 4/4：三選一染紋強化，決賽後白天投票指認。'];
 const $=id=>document.getElementById(id);let shake=0;function fx(txt){const e=$('fx');if(e){e.textContent=txt;e.style.opacity=1;setTimeout(()=>e.style.opacity=0,900);}shake=1;burst();}
+// ---------- 程序化移動音效（WebAudio 合成，零音檔）----------
+// 主角=輕腳步、支配種狼=爪步雙拍、守衛=重靴步；首次手勢解鎖（iOS），音量保守，靜音鈕可關。
+let AC=null,master=null,noiseBuf=null,muted=false,sfxCount=0;
+function ensureAudio(){if(AC){if(AC.state==='suspended')AC.resume();return;}
+  try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){return;}
+  master=AC.createGain();master.gain.value=.5;master.connect(AC.destination);
+  noiseBuf=AC.createBuffer(1,AC.sampleRate*.5,AC.sampleRate);const d=noiseBuf.getChannelData(0);
+  let last=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=last*3.2;}} // 粉紅噪近似
+addEventListener('pointerdown',ensureAudio,true);addEventListener('keydown',ensureAudio,true);
+function thump(t,f0,f1,dur,vol,type){const o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';
+  o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.02);}
+function noiseHit(t,freq,q,dur,vol){const src=AC.createBufferSource();src.buffer=noiseBuf;src.loop=true;
+  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=q;
+  const g=AC.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  src.connect(f);f.connect(g);g.connect(master);src.start(t,Math.random()*.3);src.stop(t+dur+.02);}
+function stepSound(kind,t,alt){if(!AC||muted)return;sfxCount++;
+  if(kind==='client'){thump(t,120,55,.09,.16);noiseHit(t,700,1,.05,.05);} // 輕腳步
+  else if(kind==='guard'){noiseHit(t,alt?1500:1100,2,.06,.11);thump(t,90,45,.07,.1);} // 狼爪步
+  else{thump(t,85,38,.13,.3);noiseHit(t,420,.8,.07,.1);}} // 守衛重靴步
+function playMoves(before,after){ensureAudio();if(!AC||muted)return;const t0=AC.currentTime+.02;let slot=0;
+  const seq=(kind,b,a)=>{const dist=Math.abs(a.x-b.x)+Math.abs(a.y-b.y);if(!dist)return;
+    for(let i=0;i<Math.min(3,dist);i++)stepSound(kind,t0+slot*.09+i*.15,i%2);slot++;};
+  seq('client',before.client,after.client);
+  before.guards.forEach((b,i)=>seq('guard',b,after.guards[i]));
+  before.enemies.forEach((b,i)=>seq('enemy',b,after.enemies[i]));}
+const snapPos=st=>({client:{x:st.client.x,y:st.client.y},
+  guards:st.guards.map(g=>({x:g.x,y:g.y})),enemies:st.enemies.map(e=>({x:e.x,y:e.y}))});
+window.__sfx=()=>({ctx:AC?AC.state:'none',muted,count:sfxCount});
 function pieceAt(x,y){
   if(s.client.x===x&&s.client.y===y)return{icon:'🧳',tag:'主角',id:'client'};
   for(let i=0;i<2;i++){const g=s.guards[i];if(g.alive&&g.x===x&&g.y===y)return{icon:'🐺',tag:'支配種',id:'g'+i};}
@@ -216,7 +245,7 @@ function render(){
   $('log').textContent=battle?s.log.slice(-3).join('　'):'';
   sync3d();
 }
-function act(a){if(run.phase!=='battle')return;const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;if(a.type==='pin')fx('💥 支配種對撞 -2HP 連鎖x'+(s.chain||1));if(a.type==='stealth')fx('🌑 主角潛行隱蔽');
+function act(a){if(run.phase!=='battle')return;const before=snapPos(s);const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;playMoves(before,snapPos(s));if(a.type==='pin')fx('💥 支配種對撞 -2HP 連鎖x'+(s.chain||1));if(a.type==='stealth')fx('🌑 主角潛行隱蔽');
   if(s.status==='won'){run.fragments+=[2,3,0][run.round];
     if(run.round>=2){run.phase='vote';run.msg='☀️ 白天指認投票：夜間線索 '+run.clues.length+'/3，誰是隱藏作弊者？'+(run.clues.length>=2?'線索足夠：真兇是守衛'+(C.newGame(seed).identity+1)+'。':run.clues.length===1?'線索排除守衛'+(((C.newGame(seed).identity+1)%3)+1)+'。':'無線索，憑習慣推理。');fx('☀️ 白天投票');}
     else{run.round++;run.phase='build';run.pendingDye=dyeChoices();run.msg='🏆 第'+run.round+'輪勝利，競技積分+'+[2,3,0][run.round-1]+'。染紋三選一進下一輪。';}}
@@ -230,6 +259,7 @@ function tap(x,y){
   if(sel)act({type:'move',piece:sel,x,y});
 }
 $('wait').onclick=()=>act({type:'wait'});$('stealth').onclick=()=>act({type:'stealth'});
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇 音效關':'🔊 音效開';if(!muted){ensureAudio();stepSound('client',AC?AC.currentTime+.02:0,0);}};
 $('restart').onclick=()=>runAction('restart');
 $('back').onclick=()=>{location.href=location.pathname;};$('newseed').onclick=()=>{seed=(seed*1103515245+12345)%2147483648;runAction('restart');};
 render();
