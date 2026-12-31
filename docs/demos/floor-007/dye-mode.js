@@ -171,6 +171,13 @@ const pinMk=[0,1,2].map(()=>{const g=new THREE.Group();
     new THREE.MeshStandardMaterial({color:0xffc040,emissive:0xff8a00,emissiveIntensity:1.6,metalness:.7,roughness:.3}));
     t.rotation.x=Math.PI/2;t.position.y=y;g.add(t);}
   g.visible=false;S.add(g);return g;}); // 牽制鎖鏈環
+const stealthMk=new THREE.Group();
+{const disc=new THREE.Mesh(new THREE.CircleGeometry(.85,28),new THREE.MeshBasicMaterial({color:0x1a0a2e,transparent:true,opacity:.55,side:2,depthWrite:false}));
+ disc.rotation.x=-Math.PI/2;disc.position.y=.04;stealthMk.add(disc);
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.8,.045,8,36),new THREE.MeshStandardMaterial({color:0x8a5aff,emissive:0x5a2aff,emissiveIntensity:1.8}));
+ ring.rotation.x=Math.PI/2;ring.position.y=.12;stealthMk.add(ring);
+ const moon=label('🌑 隱蔽','#c9b0ff');moon.scale.set(1.15,.29,1);moon.position.y=2.45;stealthMk.add(moon);
+ stealthMk.visible=false;S.add(stealthMk);} // 主角潛行隱蔽特效
 const selMk=new THREE.Mesh(new THREE.RingGeometry(.6,.74,32),new THREE.MeshBasicMaterial({color:0xff3a5a,side:2}));selMk.rotation.x=-Math.PI/2;selMk.position.y=.11;S.add(selMk);
 const spots=[0,1,2].map(()=>{const l=new THREE.SpotLight(0xff2040,0,16,.28,.4,1);l.position.set(0,7,0);S.add(l);S.add(l.target);
   const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,7,6),new THREE.MeshStandardMaterial({color:0x333}));S.add(pole);
@@ -196,7 +203,12 @@ function sync3d(){
     if(sel&&inBattle){const me=sel==='client'?s.client:s.guards[+sel[1]];if(me&&Math.abs(x-me.x)+Math.abs(y-me.y)===1&&!pieceAt(x,y))col=0x9fd88a;}
     t.material.color.setHex(col);t.material.emissive=new THREE.Color(run.spot.some(p=>p[0]===x&&p[1]===y)?0x403000:y===0?0x0d4a22:0);});
   const put=(g,p,vis)=>{g.visible=vis;targets.set(g,pos(p.x,p.y));};
-  put(T.client,s.client,inBattle);T.g.forEach((g,i)=>put(g,s.guards[i],inBattle&&s.guards[i].alive));
+  put(T.client,s.client,inBattle);
+  stealthMk.visible=inBattle&&s.stealth>0;
+  if(stealthMk.visible){const v=pos(s.client.x,s.client.y);stealthMk.position.set(v.x,.38,v.z);}
+  if(T.client.userData.stealthApplied!==(s.stealth>0)){T.client.userData.stealthApplied=s.stealth>0;
+    T.client.traverse(n=>{if(n.isMesh&&n.material&&'opacity' in n.material){n.material.transparent=s.stealth>0;n.material.opacity=s.stealth>0?.38:1;n.material.depthWrite=s.stealth<=0;}});
+    T.client.scale.y=s.stealth>0?.9:1;}T.g.forEach((g,i)=>put(g,s.guards[i],inBattle&&s.guards[i].alive));
   T.e.forEach((g,i)=>{const e=s.enemies[i];put(g,e,inBattle);const tx=g.userData.base+' HP'+Math.max(0,e.hp===undefined?3:e.hp)+(e.alive===false?' 擊破':e.pinned?' 牽制'+e.pinned:'')+(e.revealed?' ·'+C.HABITS[e.habit].name:'');
     if(g.userData.cur!==tx){g.remove(g.userData.lb);g.userData.lb=label(tx,'#ffb1a6');g.userData.lb.scale.set(1.6,.32,1);g.userData.lb.position.y=2.05;g.add(g.userData.lb);g.userData.cur=tx;}});
   cones.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.alive!==false&&s.status==='playing';if(m.visible){const v=pos(e.x,e.y),cv2=pos(s.client.x,s.client.y);m.position.set(v.x,.42,v.z);m.rotation.z=Math.atan2(-(cv2.z-v.z),cv2.x-v.x);}});
@@ -227,6 +239,7 @@ R.setAnimationLoop(()=>{const t=clk.getElapsedTime();targets.forEach((v,g)=>{con
   if(g.userData.kind==='guard'&&Math.hypot(dx,dz)>.05){const want=Math.atan2(dx,dz);let d=want-g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));g.rotation.y+=d*.25;}}); // 支配種看向移動前方
   intentMk.forEach(m=>m.scale.setScalar(1+.12*Math.sin(t*5)));
   pinMk.forEach((m,i)=>{if(m.visible){m.rotation.y=t*2.2+i;m.scale.setScalar(1+.07*Math.sin(t*7+i*2));}});
+  if(stealthMk.visible){stealthMk.rotation.y=-t*1.4;stealthMk.scale.setScalar(1+.06*Math.sin(t*4));}
   if(shake>0){cam.position.x+=(Math.random()-.5)*.35*shake;cam.position.y+=(Math.random()-.5)*.25*shake;shake=Math.max(0,shake-.06);}if(burstPts&&burstT>0){burstT-=.03;burstPts.material.opacity=Math.max(0,burstT);burstPts.position.y+=.03;}
   gears.forEach(g=>{g.rotateZ(.004*g.userData.sp);});chand.position.y=11+.5*Math.sin(t*.25);chand.rotation.y=t*.1;shell.update&&shell.update(t);R.render(S,cam);});
 // ---------- HUD ----------
