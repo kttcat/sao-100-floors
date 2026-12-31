@@ -17,7 +17,7 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${detail ? ' ' + detail : ''}`);
 };
 const w = createWorldHeight();
-const hillRoad = CITY2_ROAD.map(([x, z, y]) => [x + HILL_TOWN.dx, z + HILL_TOWN.dz, y]);
+const hillRoad = CITY2_ROAD.map(([x, z, y]) => [x + HILL_TOWN.dx, z + HILL_TOWN.dz, y]).filter(([x, z]) => Math.hypot(x - HILL_LOOKOUT.x, z - HILL_LOOKOUT.z) > 13); // 最後 13 m 接主堡入口階，由 megastructure.test.mjs 驗
 
 // ── 1. 道路：腳底貼路面、坡度走得上去 ──
 for (const [name, line, grade] of [...EAST_ROADS.map((r) => [r.name_zh, r.pts, r.grade ? r.grade + .03 : .10]), ['山城路', hillRoad, .13], ['特里布拉路', TRIBULA_PATH, .2], ['驛站支路', WAYSTATION_BRANCH, .2]]) {

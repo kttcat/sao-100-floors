@@ -632,10 +632,10 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
     check(`explore ${name} walkable`, inSecondCityWalkable(pt.x, pt.z));
     check(`explore ${name} clearance >2m`, clearOf(pt.x, pt.z) > 2, `clear=${clearOf(pt.x, pt.z).toFixed(1)}m`);
   }
-  // 觀景石碑（區域座標 242.2,-265）：index 以 viewpoint.x+2.2 放置、底半徑 .75，邊緣距碰撞體須 >2m
+  // 觀景石碑（區域座標 249.2,-266）：index 以 viewpoint.x+2.2 放置、底半徑 .75，邊緣距碰撞體須 >2m
   const stoneX = EXPLORE_VIEWPOINT.x + 2.2, stoneZ = EXPLORE_VIEWPOINT.z;
   check('explore viewpoint stone beside viewpoint in index', indexSrc.includes('EXPLORE_VIEWPOINT.x + 2.2')
-    && Math.abs(stoneX - 242.2) < 1e-9 && stoneZ === -265);
+    && Math.abs(stoneX - 249.2) < 1e-9 && stoneZ === -266);
   check('explore viewpoint stone clearance >2m', clearOf(stoneX, stoneZ) - .75 > 2,
     `edgeClear=${(clearOf(stoneX, stoneZ) - .75).toFixed(1)}m`);
   check('explore viewpoint above highest terrace', secondCityHeightAt(EXPLORE_VIEWPOINT.x, EXPLORE_VIEWPOINT.z) > 51.5,
