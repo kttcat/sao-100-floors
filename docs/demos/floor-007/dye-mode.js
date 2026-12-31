@@ -15,7 +15,7 @@ const C=window.ChessIntel;window.__dbg=()=>({run,s});
 let seed=Number(new URLSearchParams(location.search).get('seed'))||20261231;
 let s=C.newGame(seed), sel=null, tut=0;
 // 接任務→路徑棋盤(區域節點)→怪物競技→祝福/事件→Boss節點→難度層
-let run={phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,spot:[],spotBroken:false,vote:null,msg:'賭場戰棋取代賭博：接任務，夜裡主角潛行查染紋，支配種輔助。無下注。'};
+let run={phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,spot:[],spotBroken:false,vote:null,msg:'賭場戰棋取代賭博：接任務，夜裡主角潛行查染紋，支配種輔助。無下注。'};
 const QUESTS=[
  {id:'escort',name:'📋 護送委託',text:'主角潛行穿越競技場，支配種護衛。標準行動點。',ap:0},
  {id:'pin',name:'📋 牽制委託',text:'支配種對撞牽制守衛開路。牽制 +1 回合。',ap:0},
@@ -62,9 +62,9 @@ function runAction(a){
     startBattle();}
   else if(a==='breakspot'){if(s.ap>=4&&!run.spotBroken){s.ap-=4;run.spotBroken=true;run.spot=[];run.msg='💥 破聚光燈！異常照明熄滅。';fx('💥 破燈！');}}
   else if(a.startsWith('vote:')){const v=+a.slice(5);run.vote=v;const idn=C.newGame(seed).identity;
-    if(v===idn){run.phase='clear';run.msg='🗳️ 白天指認正確！守衛'+(v+1)+'是隱藏作弊者，真身揭穿，圖鑑解鎖。';fx('🗳️ 指認正確！');}
-    else{run.phase='clear';run.fragments=Math.max(0,run.fragments-2);run.msg='🗳️ 指認錯誤：真兇是守衛'+(idn+1)+'，碎片-2。線索不足下局夜間多查。';fx('🗳️ 指認錯誤');}}
-  else if(a==='restart'){run={phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,spot:[],spotBroken:false,vote:null,msg:'賭場戰棋取代賭博：接任務，夜裡主角潛行查染紋，支配種輔助。無下注。'};s=C.newGame(seed);sel=null;}
+    if(v===idn){run.phase='clear';run.col+=100;run.msg='🗳️ 白天指認正確！守衛'+(v+1)+'是隱藏作弊者，真身揭穿，圖鑑解鎖，Col+100。';fx('🗳️ 指認正確！');}
+    else{run.phase='clear';run.fragments=Math.max(0,run.fragments-2);run.msg='🗳️ 指認錯誤：真兇是守衛'+(idn+1)+'，競技積分-2。線索不足下局夜間多查。';fx('🗳️ 指認錯誤');}}
+  else if(a==='restart'){const keepCol=run.col||0;run={col:keepCol,phase:'quest',round:0,quest:null,clues:[],clueLeft:2,dyes:[],pendingDye:null,fragments:0,col:0,spot:[],spotBroken:false,vote:null,msg:'賭場戰棋取代賭博：接任務，夜裡主角潛行查染紋，支配種輔助。無下注。'};s=C.newGame(seed);sel=null;}
   render();}
 
 const TUT=['教學 1/4：主角潛行移動往綠列，避開守衛紅色視野。','教學 2/4：買情報看守衛習慣，首購免費。','教學 3/4：支配種跨2格、相鄰守衛點守衛對撞-2HP擊退。','教學 4/4：三選一染紋強化，決賽後白天投票指認。'];
@@ -86,7 +86,7 @@ const hemi=new THREE.HemisphereLight(0xff8090,0x2a0a10,.55);S.add(hemi);
 const sun=new THREE.DirectionalLight(0xffc0a0,1.1);sun.position.set(6,16,4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
 Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});S.add(sun);
 const TS=2,OX=-(C.W-1)*TS/2,OZ=-(C.H-1)*TS/2;const pos=(x,y)=>new THREE.Vector3(OX+x*TS,.3,OZ+y*TS);
-// 地下家族自動化國家機器：霓虹猩紅、黃銅齒輪、實木輪盤、油燈、水晶吊燈、絲絨布幔（程序化，動畫只改 transform）
+// 地下家族自動化國家機器：霓虹猩紅、黃銅齒輪、油燈、水晶吊燈、絲絨布幔（程序化，動畫只改 transform）
 const M=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c},o||{}));
 const brass=G.gold,wood=M(0x4a2a18,{roughness:.7}),velvet=G.velvet,neon=M(0xff1a3c,{emissive:0xff1a3c,emissiveIntensity:2.4});
 const dais=new THREE.Mesh(new THREE.CylinderGeometry(9.6,10.2,.3,64),G.obsidian);dais.position.y=.15;dais.receiveShadow=true;S.add(dais);
@@ -98,11 +98,6 @@ const gears=[];
 for(let i=0;i<8;i++){const a=i/8*Math.PI*2+Math.PI/8,r=19.6,big=i%2===0;const g=gear(big?2.6:1.6,big?20:12);g.position.set(Math.cos(a)*r,big?4:6.2,Math.sin(a)*r);g.lookAt(0,g.position.y,0);g.userData.sp=big?.6:-1;S.add(g);gears.push(g);
   const dr=new THREE.Mesh(new THREE.PlaneGeometry(3.2,7,8,1),velvet);const a2=a+Math.PI/8;dr.position.set(Math.cos(a2)*20.4,3.6,Math.sin(a2)*20.4);dr.lookAt(0,3.6,0);
   const p=dr.geometry.attributes.position;for(let k=0;k<p.count;k++)p.setZ(k,Math.sin(p.getX(k)*4)*.18);dr.geometry.computeVertexNormals();S.add(dr);}
-const wheel=new THREE.Group();wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.6,.4,40),wood));
-for(let k=0;k<18;k++){const seg=new THREE.Mesh(new THREE.CylinderGeometry(2.25,2.25,.05,1,1,false,k/18*Math.PI*2,Math.PI*2/18),k%2?M(0x14080a):M(0xc0102a,{emissive:0x400008}));seg.position.y=.22;wheel.add(seg);}
-const sp1=new THREE.Mesh(new THREE.CylinderGeometry(.25,.4,.8,12),brass);sp1.position.y=.5;wheel.add(sp1);
-const wbase=new THREE.Mesh(new THREE.CylinderGeometry(1.6,2,1,24),wood);wbase.position.set(13,.5,6);S.add(wbase);wheel.position.set(13,1.2,6);S.add(wheel);
-const wheel2=wheel.clone();wheel2.position.set(-13,1.2,6);S.add(wheel2);const wbase2=wbase.clone();wbase2.position.x=-13;S.add(wbase2);
 const lampM=M(0xffb347,{emissive:0xff8a20,emissiveIntensity:2});
 for(let i=0;i<12;i++){const a=(i+.5)/12*Math.PI*2,x=Math.cos(a)*15.5,z=Math.sin(a)*15.5;const p=new THREE.Mesh(new THREE.CylinderGeometry(.06,.09,1.8,6),brass);p.position.set(x,.9,z);S.add(p);
   const b=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),lampM);b.position.set(x,1.9,z);S.add(b);if(i%3===0){const L=new THREE.PointLight(0xff9a40,14,10,1.6);L.position.set(x,2,z);S.add(L);}}
@@ -146,7 +141,7 @@ const selMk=new THREE.Mesh(new THREE.RingGeometry(.6,.74,32),new THREE.MeshBasic
 const spots=[0,1,2].map(()=>{const l=new THREE.SpotLight(0xff2040,0,16,.28,.4,1);l.position.set(0,7,0);S.add(l);S.add(l.target);
   const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,7,6),new THREE.MeshStandardMaterial({color:0x333}));S.add(pole);
   const lamp=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),new THREE.MeshStandardMaterial({color:0xfff0a0,emissive:0xfff0a0,emissiveIntensity:2}));S.add(lamp);return {l,pole,lamp};});
-const cones=[0,1,2].map(()=>{const m=new THREE.Mesh(new THREE.ConeGeometry(1.1,3.4,20,1,true),new THREE.MeshBasicMaterial({color:0xff2040,transparent:true,opacity:.16,side:2,depthWrite:false}));m.rotation.x=Math.PI/2;S.add(m);return m;});
+const cones=[0,1,2].map(()=>{const m=new THREE.Mesh(new THREE.CircleGeometry(3.6,24,-.42,.84),new THREE.MeshBasicMaterial({color:0xff2040,transparent:true,opacity:.28,side:2,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.y=.42;S.add(m);return m;});
 let burstPts=null,burstT=0;function burst(){const n=90,posArr=new Float32Array(n*3);for(let i=0;i<n;i++){posArr[i*3]=(Math.random()-.5)*3;posArr[i*3+1]=Math.random()*2+.4;posArr[i*3+2]=(Math.random()-.5)*3;}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(posArr,3));
  if(burstPts)S.remove(burstPts);burstPts=new THREE.Points(g,new THREE.PointsMaterial({color:0xffc040,size:.14,transparent:true,opacity:1}));S.add(burstPts);burstT=1;}
@@ -166,7 +161,7 @@ function sync3d(){
   T.e.forEach((g,i)=>{const e=s.enemies[i];put(g,e,inBattle);const tx=g.userData.base+' HP'+Math.max(0,e.hp===undefined?3:e.hp)+(e.alive===false?' 擊破':e.pinned?' 牽制'+e.pinned:'')+(e.revealed?' ·'+C.HABITS[e.habit].name:'');
     if(g.userData.cur!==tx){g.remove(g.userData.lb);g.userData.lb=label(tx,'#ffb1a6');g.userData.lb.scale.set(1.6,.32,1);g.userData.lb.position.y=2.05;g.add(g.userData.lb);g.userData.cur=tx;}});
   put(T.dealer,s.dealer,inBattle);
-  cones.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.alive!==false&&s.status==='playing';if(m.visible){const v=pos(e.x,e.y),cv2=pos(s.client.x,s.client.y);m.position.set((v.x+cv2.x)/2,.7,(v.z+cv2.z)/2);m.lookAt(cv2.x,.7,cv2.z);m.rotateX(-Math.PI/2);}});
+  cones.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.alive!==false&&s.status==='playing';if(m.visible){const v=pos(e.x,e.y),cv2=pos(s.client.x,s.client.y);m.position.set(v.x,.42,v.z);m.rotation.z=Math.atan2(-(cv2.z-v.z),cv2.x-v.x);}});
   intentMk.forEach((m,i)=>{const show=inBattle&&s.status==='playing'&&s.enemies[i].revealed&&!its[i].pinned;m.visible=show;if(show)m.position.set(pos(its[i].x,its[i].y).x,.1,pos(its[i].x,its[i].y).z);});
   const sp=sel==='client'?s.client:sel?s.guards[+sel[1]]:null;selMk.visible=!!sp&&inBattle;if(sp){const v=pos(sp.x,sp.y);selMk.position.set(v.x,.11,v.z);}
   spots.forEach((o,i)=>{const p=run.spot[i];const on=!!p&&night3;o.l.intensity=on?60:0;o.pole.visible=o.lamp.visible=night3&&!run.spotBroken;
@@ -191,11 +186,11 @@ const clk=new THREE.Clock();
 R.setAnimationLoop(()=>{const t=clk.getElapsedTime();targets.forEach((v,g)=>{g.position.lerp(v,.18);});
   intentMk.forEach(m=>m.scale.setScalar(1+.12*Math.sin(t*5)));
   if(shake>0){cam.position.x+=(Math.random()-.5)*.35*shake;cam.position.y+=(Math.random()-.5)*.25*shake;shake=Math.max(0,shake-.06);}if(burstPts&&burstT>0){burstT-=.03;burstPts.material.opacity=Math.max(0,burstT);burstPts.position.y+=.03;}
-  gears.forEach(g=>{g.rotateZ(.004*g.userData.sp);});wheel.rotation.y=t*.4;wheel2.rotation.y=-t*.4;chand.position.y=11+.5*Math.sin(t*.25);chand.rotation.y=t*.1;shell.update&&shell.update(t);R.render(S,cam);});
+  gears.forEach(g=>{g.rotateZ(.004*g.userData.sp);});chand.position.y=11+.5*Math.sin(t*.25);chand.rotation.y=t*.1;shell.update&&shell.update(t);R.render(S,cam);});
 // ---------- HUD ----------
 function render(){
   const bracket='<span class="path">'+[0,1,2].map(i=>`<span class="node${i===run.round&&run.phase==='battle'?' cur':i<run.round?' done':''}">${['R1','R2','決賽'][i]}</span>`).join('')+'</span>';
-  $('top').innerHTML=`<span><b>染紋競技</b></span><span>${{quest:'委託大廳',infiltrate:'🌙夜間潛行',build:'染紋構築',battle:'⚔️戰棋第'+(run.round+1)+'/3輪',vote:'☀️白天投票',clear:'奪冠',end:'落敗'}[run.phase]}</span><span>行動點 ${s.ap}</span><span>回合 ${s.turn}</span><span>碎片 ${run.fragments}</span><span>染紋 ${run.dyes.length}</span><span>線索 ${run.clues.length}/3</span><span>seed ${seed}</span><span>4X 探索${run.clues.length}/3 擴張${run.dyes.length} 開發碎片${run.fragments} 殲滅${s.enemies.filter(e=>e.alive===false).length}/3</span><span>連鎖x${s.chain||0}</span>`;
+  $('top').innerHTML=`<span><b>染紋競技</b></span><span>${{quest:'委託大廳',infiltrate:'🌙夜間潛行',build:'染紋構築',battle:'⚔️戰棋第'+(run.round+1)+'/3輪',vote:'☀️白天投票',clear:'奪冠',end:'落敗'}[run.phase]}</span><span>行動點 ${s.ap}</span><span>回合 ${s.turn}</span><span>競技積分 ${run.fragments}</span><span>Col ${run.col}</span><span>染紋 ${run.dyes.length}</span><span>線索 ${run.clues.length}/3</span><span>seed ${seed}</span><span>連鎖x${s.chain||0}</span>`;
   let h=`<div class="msg">${bracket}${run.msg}</div>`;
   if(run.phase==='quest')h+='<div class="row">'+QUESTS.map(q=>`<button data-run="quest:${q.id}">${q.name}<br><small>${q.text}</small></button>`).join('')+'</div>';
   else if(run.phase==='infiltrate')h+='<div class="row">'+CLUES.map(c=>`<button data-run="clue:${c.id}" ${run.clues.includes(c.id)||run.clueLeft<=0?'disabled':''}>${c.name}<br><small>${c.text}</small></button>`).join('')+'</div><div class="row"><button class="hot" data-run="tobuild">進構築 →</button></div>';
@@ -221,8 +216,8 @@ function render(){
 function act(a){if(run.phase!=='battle')return;const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;if(a.type==='pin')fx('💥 支配種對撞 -2HP 連鎖x'+(s.chain||1));if(a.type==='stealth')fx('🌑 主角潛行隱蔽');
   if(s.status==='won'){run.fragments+=[2,3,0][run.round];
     if(run.round>=2){run.phase='vote';run.msg='☀️ 白天指認投票：夜間線索 '+run.clues.length+'/3，誰是隱藏作弊者？'+(run.clues.length>=2?'線索足夠：真兇是守衛'+(C.newGame(seed).identity+1)+'。':run.clues.length===1?'線索排除守衛'+(((C.newGame(seed).identity+1)%3)+1)+'。':'無線索，憑習慣推理。');fx('☀️ 白天投票');}
-    else{run.round++;run.phase='build';run.pendingDye=dyeChoices();run.msg='🏆 第'+run.round+'輪勝利，碎片+'+[2,3,0][run.round-1]+'。染紋三選一進下一輪。';}}
-  else if(s.status==='lost'){run.phase='end';run.fragments=0;run.msg='✖ 競技落敗，碎片清零。回委託大廳重接。';}}render();}
+    else{run.round++;run.phase='build';run.pendingDye=dyeChoices();run.msg='🏆 第'+run.round+'輪勝利，競技積分+'+[2,3,0][run.round-1]+'。染紋三選一進下一輪。';}}
+  else if(s.status==='lost'){run.phase='end';run.fragments=0;run.msg='✖ 競技落敗，競技積分清零。回委託大廳重接。';}}render();}
 
 function tap(x,y){
   if(run.phase!=='battle'||s.status!=='playing'||s.pendingAugment)return;
