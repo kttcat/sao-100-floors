@@ -91,6 +91,9 @@ export function styleShapes(THREE, lo = false) { // lo：省電檔與手機的�
 // 細雕件離鏡頭太遠就不畫：每個 kit 把小件收在 detail 群組，鏡頭離該區外緣超過 reach 公尺即關閉（留 12m 緩衝防閃爍）。
 const DETAIL = new Set(['shell', 'rocaille', 'volute', 'swag', 'bombe', 'broken', 'balusterLo', 'baluster', 'finial', 'urn', 'ogive', 'segment', 'arch', 'ribs', 'leaf', 'drape', 'ring']);
 const gates = [];
+// 合併網格用的材質：複製一份開頂點色；自發光材質維持原件，閃爍動畫才接得到
+const tintedOf = new WeakMap();
+const tinted = (m) => { if (m.emissive?.getHex() && m.emissiveIntensity > 0) return m; let t = tintedOf.get(m); if (!t) { t = m.clone(); t.vertexColors = true; t.onBeforeCompile = m.onBeforeCompile; t.customProgramCacheKey = () => m.customProgramCacheKey() + '-baked'; tintedOf.set(m, t); } return t; };
 export function updateStyleGates(camera) { for (const g of gates) { const d = Math.hypot(camera.position.x - g.x, camera.position.z - g.z) - g.r; g.node.visible = d < (g.node.visible ? g.reach + 12 : g.reach); } }
 
 export function createStyleKit(THREE, group, mats, { eco = false } = {}) {
@@ -113,7 +116,28 @@ export function createStyleKit(THREE, group, mats, { eco = false } = {}) {
       for (let i = 0; i < n; i++) { const p = L((i + .5) / n); kit.put(lo ? 'balusterLo' : 'baluster', mat, o, [p[0], p[1] + .12, p[2]], [.2, h - .24, .2], color); }
       for (let i = 0; i <= k; i++) { const p = L(i / k); kit.put('box', mat, o, [p[0], p[1] + h * .54, p[2]], [r + .14, h * 1.08, r + .14], color, ry); if (urn && i % urn === 0) kit.put('urn', mat, o, [p[0], p[1] + h * 1.08, p[2]], [.62, .95, .62], urnColor); }
     },
-    flush({ reach = 0, noShadow = ['pane', 'roundPane', 'lancet', 'baluster', 'balusterLo', 'bombe', 'swag'], receive = true, cast = true } = {}) {
+    /**
+     * 單件少、種類多的建物用：同材質的所有零件合併成一張頂點色網格。
+     * 每種材質最多三張：投影的主體、不投影的薄件、近看才開的細雕；draw call 由「形狀 × 材質」降為「材質」。
+     */
+    bake({ reach = 0, noShadow = [], receive = true, cast = true } = {}) {
+      const buckets = new Map(), geos = {}, v = new THREE.Vector3(), nm = new THREE.Matrix3(), lo = [1e9, 1e9], hi = [-1e9, -1e9]; let calls = 0, detail = null;
+      for (const [key, items] of lists) { const [shape, mat] = key.split('|'), fine = reach > 0 && DETAIL.has(shape), slim = noShadow.includes(shape), id = `${mat}|${fine ? 'fine' : slim ? 'slim' : 'body'}`; let b = buckets.get(id); if (!b) buckets.set(id, b = { mat, fine, slim: slim || fine, list: [], nv: 0, ni: 0 }); const g = geos[shape] ??= shapes[shape](), n = g.attributes.position.count, k = g.index ? g.index.count : n; b.list.push([g, items]); b.nv += n * items.length; b.ni += k * items.length; }
+      for (const b of buckets.values()) {
+        const P = new Float32Array(b.nv * 3), N = new Float32Array(b.nv * 3), C = new Float32Array(b.nv * 3), I = b.nv > 65535 ? new Uint32Array(b.ni) : new Uint16Array(b.ni); let o = 0, q = 0;
+        for (const [g, items] of b.list) { const gp = g.attributes.position, gn = g.attributes.normal, gi = g.index; for (const it of items) { lo[0] = Math.min(lo[0], it.p[0]); hi[0] = Math.max(hi[0], it.p[0]); lo[1] = Math.min(lo[1], it.p[2]); hi[1] = Math.max(hi[1], it.p[2]);
+          dummy.position.set(...it.p); dummy.rotation.set(it.rx, it.ry, it.rz); dummy.scale.set(...it.s); dummy.updateMatrix(); nm.getNormalMatrix(dummy.matrix); const flip = dummy.matrix.determinant() < 0; col.setHex(it.c);
+          for (let i = 0; i < gp.count; i++) { const w = (o + i) * 3; v.fromBufferAttribute(gp, i).applyMatrix4(dummy.matrix); P[w] = v.x; P[w + 1] = v.y; P[w + 2] = v.z; v.fromBufferAttribute(gn, i).applyMatrix3(nm).normalize(); N[w] = v.x; N[w + 1] = v.y; N[w + 2] = v.z; C[w] = col.r; C[w + 1] = col.g; C[w + 2] = col.b; }
+          const n = gi ? gi.count : gp.count; for (let i = 0; i < n; i += 3) { const a = gi ? gi.getX(i) : i, e = gi ? gi.getX(i + 1) : i + 1, f = gi ? gi.getX(i + 2) : i + 2; I[q++] = o + a; I[q++] = o + (flip ? f : e); I[q++] = o + (flip ? e : f); } o += gp.count; } }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
+        const m = new THREE.Mesh(g, tinted(mats[b.mat])); m.castShadow = cast && !b.slim && !mats[b.mat].transparent; m.receiveShadow = receive; m.name = 'style-baked-' + b.mat; m.matrixAutoUpdate = false; m.userData.noMerge = true;
+        if (b.fine && !detail) { detail = new THREE.Group(); detail.name = 'style-detail'; group.add(detail); } (b.fine ? detail : group).add(m); calls++;
+      }
+      if (detail) { group.updateWorldMatrix(true, false); const e = group.matrixWorld.elements; gates.push({ node: detail, x: (lo[0] + hi[0]) / 2 + e[12], z: (lo[1] + hi[1]) / 2 + e[14], r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) / 2, reach }); }
+      for (const k in geos) geos[k].dispose(); lists.clear(); return calls;
+    },
+    flush({ reach = 0, noShadow = ['pane', 'roundPane', 'lancet', 'baluster', 'balusterLo', 'bombe', 'swag'], receive = true, cast = true, bake = false } = {}) {
+      if (bake) return kit.bake({ reach, noShadow, receive, cast });
       let calls = 0, detail = null, lo = [1e9, 1e9], hi = [-1e9, -1e9]; // reach > 0 才啟用裁切
       for (const [key, items] of lists) {
         const [shape, mat] = key.split('|'), m = new THREE.InstancedMesh(shapes[shape](), mats[mat], items.length);

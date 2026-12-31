@@ -42,6 +42,6 @@ export function buildOutskirts(THREE, scene, world, { mat = {} } = {}) {
   }
   const g = new THREE.InstancedMesh(new THREE.PlaneGeometry(.82, 1.18), mat.windowGlow || new THREE.MeshStandardMaterial({ color: 0x9fd3e2 }), glow.length), dummy = new THREE.Object3D();
   glow.forEach((w, i) => { dummy.position.set(...w.p); dummy.rotation.set(0, w.ry, 0); dummy.updateMatrix(); g.setMatrixAt(i, dummy.matrix); }); g.name = 'outskirt-windows'; group.add(g);
-  K.flush(); group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
+  K.flush({ bake: true }); group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
   return { group };
 }

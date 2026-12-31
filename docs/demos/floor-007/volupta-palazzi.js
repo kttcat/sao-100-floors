@@ -43,7 +43,7 @@ export function buildPalazzi(THREE, scene, M, houses, { eco = false } = {}) {
   const group = new THREE.Group(); group.name = 'volupta-palazzi'; scene.add(group);
   const K = createStyleKit(THREE, group, M, { eco });
   houses.forEach((h, i) => putPalazzo(K, h, { eco, sicilian: i % 3 === 1, dome: i % 7 === 3 }));
-  K.flush({ reach: 80, noShadow: ['pane', 'roundPane', 'baluster', 'balusterLo', 'bombe', 'swag', 'drape', 'gable', 'segment', 'shell', 'urn', 'volute', 'arch', 'broken', 'rocaille', 'finial', 'leaf', 'ribs', 'column'] });
+  K.flush({ reach: 80, bake: true, noShadow: ['pane', 'roundPane', 'baluster', 'balusterLo', 'bombe', 'swag', 'drape', 'gable', 'segment', 'shell', 'urn', 'volute', 'arch', 'broken', 'rocaille', 'finial', 'leaf', 'ribs', 'column'] });
   return group;
 }
 
@@ -61,6 +61,6 @@ export function dressCasino(THREE, scene, M, { eco = false } = {}) {
   for (const s of [-1, 1]) { for (const y of [3, 6.6, 9.9]) K.put('ring', 'gold', b, [s * 10.5, y, 0], [1.98, 1.8, 1.98], V.gold); K.put('volute', 'marble', b, [s * 6.4, 0, 13.4], [-s * 3, 3.4, .8], V.marble); }
   const y = 4.03, rail = { h: 1, gap: eco ? .9 : .52, pier: 4.6, color: V.marble, urn: 1, urnColor: 0xffffff }; for (const s of [-1, 1]) { K.balustrade('marble', [s * 14.8, y, -64.3], [s * 5.3, y, -64.3], rail); K.balustrade('marble', [s * 14.8, y, -91.6], [s * 14.8, y, -64.3], { ...rail, urn: 2, lo: true }); }
   for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const x = s * (5.6 + i * 1.05); if (i % 3 === 0) { K.put('roundPane', 'glass', b, [x + s * .3, -3.4, 14.04], [1.3, 2.6, 1], 0x33505c); K.put('arch', 'gold', b, [x + s * .3, -1.6, 14.1], [.85, .8, .16], V.gold); } }
-  K.flush({ reach: 80, noShadow: ['pane', 'roundPane', 'baluster', 'bombe', 'swag', 'shell', 'ribs', 'ring', 'rocaille', 'arch'] });
+  K.flush({ reach: 80, bake: true, noShadow: ['pane', 'roundPane', 'baluster', 'bombe', 'swag', 'shell', 'ribs', 'ring', 'rocaille', 'arch'] });
   return group;
 }

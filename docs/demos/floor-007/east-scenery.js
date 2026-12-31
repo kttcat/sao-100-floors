@@ -6,6 +6,7 @@ import { LECTIO_WINDMILLS } from './lectio-plain.js';
 import { OUTSKIRT_BUILDINGS } from './lectio-outskirts.js';
 import { siteClear, terraceRows, QUAY, PAVILION, ESTATE_PADS, coveInside, inCove } from './map-sites.js';
 import { addGroundDetail } from './ground-detail.js';
+import { inMega } from './mega-data.js';
 import { groundTint, fieldAt, FIELDS } from './ground-tint.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -21,7 +22,7 @@ export function eastPlants(world, { eco = false } = {}) {
   const h = world.surfaceAt, cityR = (x, z) => Math.hypot(x - LECTIO_CORE.x, z - LECTIO_CORE.z);
   const slope = (x, z) => Math.hypot(h(x + 1.2, z) - h(x - 1.2, z), h(x, z + 1.2) - h(x, z - 1.2)) / 2.4;
   const hill = (x, z) => Math.hypot((x - 300) / 92, (z - 60) / 76);
-  const free = (x, z, road = 5) => ESTATE_PADS.every((p) => Math.abs(x - p[0]) > p[2] + 2.5 || Math.abs(z - p[1]) > p[3] + 4) && x > 118 && x < 436 && z > -292 && eastRoadInfo(x, z).d > road && cityR(x, z) > 55 && hill(x, z) > 1.04
+  const free = (x, z, road = 5) => !inMega(x, z, 4) && ESTATE_PADS.every((p) => Math.abs(x - p[0]) > p[2] + 2.5 || Math.abs(z - p[1]) > p[3] + 4) && x > 118 && x < 436 && z > -292 && eastRoadInfo(x, z).d > road && cityR(x, z) > 55 && hill(x, z) > 1.04
     && Math.hypot(x - 128, z + 118) > 26 && !LECTIO_WINDMILLS.some((m) => Math.hypot(x - m.x, z - m.z) < 7)
     && !OUTSKIRT_BUILDINGS.some((b) => Math.hypot(x - b.x, z - b.z) < b.w * .5 + 4) && Math.hypot(x - PAVILION.x, z - PAVILION.z) > 9 && !(Math.abs(x - QUAY.x) < 17 && z > 82);
   const put = (list, x, z, s, extra) => list.push({ x, z, y: h(x, z), s, r: rng() * 6.28, k: rng(), ...extra });

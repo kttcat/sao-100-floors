@@ -47,7 +47,7 @@ export function buildEstates(THREE, scene, M, world, { eco = false } = {}) {
   // 那庫特伊西翼：酒窖門。拱門、斜坡木門板、酒桶與掛牌
   { const b = { x: A.x - 3.7, y: A.y, z: A.z - 4.4, ry: Math.PI / 2 }, P = (sh, m, off, size, c, ...r) => K.put(sh, m, b, off, size, c, ...r); P('box', 'stucco', [0, 1.05, .32], [1.5, 2.1, .12], 0x4a2f1e); for (const y of [.5, 1.1, 1.7]) P('box', 'iron', [0, y, .4], [1.5, .1, .06], 0x2f2a28); P('box', 'gold', [0, 2.55, .75], [1.7, .5, .1], V.gold); P('leaf', 'stucco', [0, 2.55, .82], [.16, .2, .06], 0x5a2a5e);
     for (const [x, y, z] of [[1.9, .42, .75], [2.8, .42, .75], [2.35, 1.16, .75]]) { P('cyl', 'stucco', [x, y, z - .45], [.42, .9, .42], 0x8a5c36, 0, Math.PI / 2); for (const q of [.1, .8]) P('cyl', 'iron', [x, y, z - .45 + q], [.44, .06, .44], 0x2f2a28, 0, Math.PI / 2); } }
-  K.flush({ reach: 60 }); return group;
+  K.flush({ reach: 60, bake: true }); return group;
 }
 
 export function buildCellar(THREE, G, { eco = false } = {}) {
