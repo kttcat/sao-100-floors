@@ -20,6 +20,13 @@ const QUESTS=[
  {id:'escort',name:'📋 護送委託',text:'主角潛行穿越競技場，支配種護衛。標準行動點。',ap:0},
  {id:'pin',name:'📋 牽制委託',text:'支配種對撞牽制守衛開路。牽制 +1 回合。',ap:0},
  {id:'intel',name:'📋 情報委託',text:'讀穿習慣再落子。情報全免費，行動點 -2。',ap:-2}];
+const AFFIX=[{id:'light',name:'畏光',text:'聚光燈下狂暴，破燈後揭露（行動點+1）',how:'決賽破聚光燈解鎖'},
+ {id:'wound',name:'暗傷',text:'舊傷未癒，對撞揭露（行動點+1）',how:'支配種對撞該守衛解鎖'},
+ {id:'stim',name:'興奮劑',text:'飼料摻藥，查飼料揭露（行動點+1）',how:'夜間查飼料線索解鎖'}];
+const affixOf=i=>AFFIX[(i+C.newGame(seed).identity)%3];
+let affixUnlocked=new Set();
+function unlockAffix(id){AFFIX.forEach((a,i)=>{});for(let i=0;i<3;i++){if(affixOf(i).id===id&&!affixUnlocked.has(i)){
+  affixUnlocked.add(i);if(run.phase==='battle')s.ap+=1;else run.affixAp=(run.affixAp||0)+1;fx('🔓 隱藏詞條解鎖：守衛'+(i+1)+'「'+affixOf(i).name+'」');}}}
 const CLUES=[
  {id:'wipe',name:'🧽 擦顏料',text:'擦拭毛皮驗證真身：揭露守衛1習慣＋身份線索'},
  {id:'feed',name:'🥣 查飼料',text:'查異常飼料：揭露守衛2習慣＋身份線索，牽制+1'},
@@ -40,7 +47,7 @@ function startBattle(){
   s=C.newGame(seed+run.round*10007);
   const q=QUESTS.find(x=>x.id===run.quest);s.ap+=(q?q.ap:0)+[2,0,-2][run.round]; // R1教學局較易
   if(run.quest==='pin')s.pinBonus+=1;if(run.quest==='intel')s.intelFree=true;
-  run.dyes.forEach(id=>applyFx(DYES.find(d=>d.id===id).fx));
+  run.dyes.forEach(id=>applyFx(DYES.find(d=>d.id===id).fx));s.ap+=(run.affixAp||0);run.affixAp=0;
   if(run.clues.includes('wipe')){s.enemies[0].revealed=true;}
   if(run.clues.includes('feed')){s.enemies[1].revealed=true;s.pinBonus+=1;}
   if(run.clues.includes('scent')){s.enemies[2].revealed=true;s.intelFree=true;}
@@ -53,7 +60,7 @@ function runAction(a){
   if(a==='backstable'){location.search='?from=stable';return;}
   if(a.startsWith('quest:')){run.quest=a.slice(6);run.phase='infiltrate';run.msg='🌙 調查兩大家族：潛入地下廄舍，2次行動查染紋／飼料／氣味線索，摸清誰在陷阱與怪物上做手腳。';}
   else if(a.startsWith('clue:')){const id=a.slice(5);
-    if(run.clueLeft>0&&!run.clues.includes(id)){run.clues.push(id);run.clueLeft--;run.msg='線索入手（剩'+run.clueLeft+'次行動）。';}}
+    if(run.clueLeft>0&&!run.clues.includes(id)){run.clues.push(id);run.clueLeft--;run.msg='線索入手（剩'+run.clueLeft+'次行動）。';if(id==='feed')unlockAffix('stim');}}
   else if(a==='tobuild'){run.phase='build';run.pendingDye=dyeChoices();run.msg='🎨 染紋構築：三選一裝上支配種。';}
   else if(a.startsWith('dye:')){const id=a.slice(4);const d=DYES.find(x=>x.id===id);
     const same=run.dyes.filter(x=>DYES.find(y=>y.id===x).fx===d.fx).length;
@@ -61,7 +68,7 @@ function runAction(a){
     run.msg=same>=1?'✨ 同類染紋合成傳說：'+d.name+'（額外行動點+2）':'已裝染紋 '+d.name;fx('🎨 染紋觸發 '+d.name);
     if(same>=1)run.dyes.push('d1');
     startBattle();}
-  else if(a==='breakspot'){if(s.ap>=4&&!run.spotBroken){s.ap-=4;run.spotBroken=true;run.spot=[];run.msg='💥 解陷阱：破聚光燈！異常照明熄滅，家族手腳失效。';fx('💥 破燈解陷阱！');}}
+  else if(a==='breakspot'){if(s.ap>=4&&!run.spotBroken){s.ap-=4;run.spotBroken=true;run.spot=[];run.msg='💥 解陷阱：破聚光燈！異常照明熄滅，家族手腳失效。';unlockAffix('light');fx('💥 破燈解陷阱！');}}
   else if(a.startsWith('vote:')){const v=+a.slice(5);run.vote=v;const idn=C.newGame(seed).identity;
     if(v===idn){run.phase='clear';run.col+=100;run.msg='🗳️ 白天揭發正確！守衛'+(v+1)+'是家族安插的作弊者，陰謀曝光、內鬥停火，圖鑑解鎖，Col+100。';fx('🗳️ 揭發陰謀！');}
     else{run.phase='clear';run.fragments=Math.max(0,run.fragments-2);run.msg='🗳️ 指認錯誤：真兇是守衛'+(idn+1)+'，陰謀未揭、競技積分-2。下局夜間多查兩大家族。';fx('🗳️ 指認錯誤');}}
@@ -154,7 +161,7 @@ function token(kind,i){const g=new THREE.Group();let body;
   const lb=label(tx,kind==='enemy'?'#ffb1a6':kind==='guard'?'#a9d0ff':'#ffe29a');lb.position.y=kind==='dealer'?1.55:2.05;g.add(lb);g.userData={kind,i,lb,base:tx};if(kind==='guard')g.rotation.y=Math.PI; // 狼模型前向+Z，預設面朝前方（敵陣/綠列，-Z）g.scale.setScalar(kind==='dealer'?1.35:1);S.add(g);
   // 共用模型（docs/shared/models）：支配種=狼、守衛=城門守衛、主角=玩家角色；載入前以簡化棋子佔位，失敗保留佔位
   const GLB={guard:['../../shared/models/monsters/monster_reedshade_wolf_low.glb',1.55],
-    enemy:['../../shared/models/npcs/npc_town_gate_guard.glb',1.75],
+    enemy:['../../shared/models/monsters/monster_ancient_gargoyle.glb',1.9], // 守衛=狂暴怪物
     client:['../../shared/models/players/hero_kirito_low.glb',1.72]}[kind];
   if(GLB)getSmartGltfLoader().load(GLB[0],gltf=>{const m=gltf.scene;m.updateMatrixWorld(true);
     const box=new THREE.Box3().setFromObject(m),size=new THREE.Vector3(),cen=new THREE.Vector3();box.getSize(size);box.getCenter(cen);
@@ -166,6 +173,11 @@ const T={client:token('client'),g:[token('guard',0),token('guard',1)],e:[0,1,2].
 // 意圖標記、選取環、聚光燈
 const ringG=new THREE.RingGeometry(.45,.62,24);
 const intentMk=[0,1,2].map(()=>{const m=new THREE.Mesh(ringG,new THREE.MeshBasicMaterial({color:0xff5a46,transparent:true,opacity:.9,side:2}));m.rotation.x=-Math.PI/2;m.position.y=.1;S.add(m);return m;});
+const berserkMk=[0,1,2].map(()=>{const g=new THREE.Group();
+  const aura=new THREE.Mesh(new THREE.TorusGeometry(.78,.06,8,36),new THREE.MeshStandardMaterial({color:0xff1a3c,emissive:0xff1a3c,emissiveIntensity:2.2}));
+  aura.rotation.x=Math.PI/2;aura.position.y=.18;g.add(aura);
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(.8,28),new THREE.MeshBasicMaterial({color:0xff1a3c,transparent:true,opacity:.22,side:2,depthWrite:false}));
+  disc.rotation.x=-Math.PI/2;disc.position.y=.05;g.add(disc);g.visible=false;S.add(g);return g;}); // 狂暴光環
 const pinMk=[0,1,2].map(()=>{const g=new THREE.Group();
   for(const [r,y] of [[.62,.35],[.55,.8],[.62,1.25]]){const t=new THREE.Mesh(new THREE.TorusGeometry(r,.05,8,28),
     new THREE.MeshStandardMaterial({color:0xffc040,emissive:0xff8a00,emissiveIntensity:1.6,metalness:.7,roughness:.3}));
@@ -209,9 +221,11 @@ function sync3d(){
   if(T.client.userData.stealthApplied!==(s.stealth>0)){T.client.userData.stealthApplied=s.stealth>0;
     T.client.traverse(n=>{if(n.isMesh&&n.material&&'opacity' in n.material){n.material.transparent=s.stealth>0;n.material.opacity=s.stealth>0?.38:1;n.material.depthWrite=s.stealth<=0;}});
     T.client.scale.y=s.stealth>0?.9:1;}T.g.forEach((g,i)=>put(g,s.guards[i],inBattle&&s.guards[i].alive));
-  T.e.forEach((g,i)=>{const e=s.enemies[i];put(g,e,inBattle);const tx=g.userData.base+' HP'+Math.max(0,e.hp===undefined?3:e.hp)+(e.alive===false?' 擊破':e.pinned?' 牽制'+e.pinned:'')+(e.revealed?' ·'+C.HABITS[e.habit].name:'');
+  T.e.forEach((g,i)=>{const e=s.enemies[i];put(g,e,inBattle);const tx=g.userData.base+'·狂暴 HP'+Math.max(0,e.hp===undefined?3:e.hp)+(e.alive===false?' 擊破':e.pinned?' 牽制'+e.pinned:'')+(e.revealed?' ·'+C.HABITS[e.habit].name:'');
     if(g.userData.cur!==tx){g.remove(g.userData.lb);g.userData.lb=label(tx,'#ffb1a6');g.userData.lb.scale.set(1.6,.32,1);g.userData.lb.position.y=2.05;g.add(g.userData.lb);g.userData.cur=tx;}});
   cones.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.alive!==false&&s.status==='playing';if(m.visible){const v=pos(e.x,e.y),cv2=pos(s.client.x,s.client.y);m.position.set(v.x,.42,v.z);m.rotation.z=Math.atan2(-(cv2.z-v.z),cv2.x-v.x);}});
+  berserkMk.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.alive!==false;
+    if(m.visible){const v=pos(e.x,e.y);m.position.set(v.x,.38,v.z);}});
   pinMk.forEach((m,i)=>{const e=s.enemies[i];m.visible=inBattle&&e.pinned>0&&e.alive!==false;
     if(m.visible){const v=pos(e.x,e.y);m.position.set(v.x,.3,v.z);}});
   intentMk.forEach((m,i)=>{const show=inBattle&&s.status==='playing'&&s.enemies[i].revealed&&!its[i].pinned;m.visible=show;if(show)m.position.set(pos(its[i].x,its[i].y).x,.1,pos(its[i].x,its[i].y).z);});
@@ -240,6 +254,7 @@ R.setAnimationLoop(()=>{const t=clk.getElapsedTime();targets.forEach((v,g)=>{con
   intentMk.forEach(m=>m.scale.setScalar(1+.12*Math.sin(t*5)));
   pinMk.forEach((m,i)=>{if(m.visible){m.rotation.y=t*2.2+i;m.scale.setScalar(1+.07*Math.sin(t*7+i*2));}});
   if(stealthMk.visible){stealthMk.rotation.y=-t*1.4;stealthMk.scale.setScalar(1+.06*Math.sin(t*4));}
+  berserkMk.forEach((m,i)=>{if(m.visible){m.rotation.y=t*3+i*2;m.scale.setScalar(1+.1*Math.sin(t*9+i*2.4));}});
   if(shake>0){cam.position.x+=(Math.random()-.5)*.35*shake;cam.position.y+=(Math.random()-.5)*.25*shake;shake=Math.max(0,shake-.06);}if(burstPts&&burstT>0){burstT-=.03;burstPts.material.opacity=Math.max(0,burstT);burstPts.position.y+=.03;}
   gears.forEach(g=>{g.rotateZ(.004*g.userData.sp);});chand.position.y=11+.5*Math.sin(t*.25);chand.rotation.y=t*.1;shell.update&&shell.update(t);R.render(S,cam);});
 // ---------- HUD ----------
@@ -263,13 +278,13 @@ function render(){
   document.querySelectorAll('[data-aug]').forEach(b=>b.onclick=()=>act({type:'augment',id:b.dataset.aug}));
   const its=C.intents(s);
   $('intel').innerHTML=battle?s.enemies.map((e,i)=>{const hb=C.HABITS[e.habit];
-    return `<div>♟ 守衛${i+1}：${e.revealed?`「${hb.name}」${hb.text} 下一步→紅圈(${its[i].x},${its[i].y})`:'習慣未揭露 '+`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}</div>`;}).join('')+'<div class="muted">主角潛行1格、支配種（狼）跨2格；選支配種點相鄰守衛＝對撞-2HP擊退牽制連鎖。🟢 綠列＝安全區，主角抵達即獲勝。</div>':'';
+    return `<div>👹 守衛${i+1}·狂暴：${e.revealed?`「${hb.name}」${hb.text} 下一步→紅圈(${its[i].x},${its[i].y})`:'習慣未揭露 '+`<button data-intel="${i}" ${s.status!=='playing'?'disabled':''}>買情報（${C.intelPrice(s)} 行動點）</button>`}<br><small>隱藏詞條：${affixUnlocked.has(i)?'🔓「'+affixOf(i).name+'」'+affixOf(i).text:'???（'+affixOf(i).how+'）'}</small></div>`;}).join('')+'<div class="muted">主角潛行1格、支配種（狼）跨2格；選支配種點相鄰守衛＝對撞-2HP擊退牽制連鎖。🟢 綠列＝安全區，主角抵達即獲勝。</div>':'';
   document.querySelectorAll('[data-intel]').forEach(b=>b.onclick=()=>act({type:'intel',enemy:+b.dataset.intel}));
   $('actions').style.display=battle?'flex':'none';$('wait').disabled=s.status!=='playing';
   $('log').textContent=battle?s.log.slice(-3).join('　'):'';
   sync3d();
 }
-function act(a){if(run.phase!=='battle')return;const before=snapPos(s);const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;playMoves(before,snapPos(s));if(a.type==='pin')fx('💥 支配種對撞 -2HP 連鎖x'+(s.chain||1));if(a.type==='stealth')fx('🌑 主角潛行隱蔽');
+function act(a){if(run.phase!=='battle')return;const before=snapPos(s);const r=C.applyAction(s,a);if(r.ok){s=r.state;sel=null;playMoves(before,snapPos(s));if(a.type==='pin'){fx('💥 支配種對撞 -2HP 連鎖x'+(s.chain||1));unlockAffix('wound');}if(a.type==='stealth')fx('🌑 主角潛行隱蔽');
   if(s.status==='won'){run.fragments+=[2,3,0][run.round];
     if(run.round>=2){run.phase='vote';run.msg='☀️ 白天公開揭發：夜間線索 '+run.clues.length+'/3，誰是家族安插的作弊者？'+(run.clues.length>=2?'線索足夠：真兇是守衛'+(C.newGame(seed).identity+1)+'。':run.clues.length===1?'線索排除守衛'+(((C.newGame(seed).identity+1)%3)+1)+'。':'無線索，憑習慣推理。');fx('☀️ 白天投票');}
     else{run.round++;run.phase='build';run.pendingDye=dyeChoices();run.msg='🏆 第'+run.round+'輪勝利，競技積分+'+[2,3,0][run.round-1]+'。染紋三選一進下一輪。';}}
