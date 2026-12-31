@@ -26,6 +26,12 @@ export const entities = [
   { id: 'lectio-harbor', slug: 'lectio-harbor', type: 'place', name: '東南軍港山城', region: 'lectio', links: ['region-lectio'],
     poi: { controller: 'Lectio 軍港，山勢堡壘港口合一', residents: [], habitTell: '巡邏與潮汐班表固定', nextMoveClue: '看船期與巡邏間隔判海路窗口' } },
   { id: 'faction-lectio', slug: 'lectio-administration', type: 'faction', name: 'Lectio 軍政', region: 'lectio', links: ['region-lectio'] },
+  { id: 'arena', slug: 'arena', type: 'place', name: '鬥技場', region: 'volupta', links: ['volupta-casino-hall'],
+    poi: { controller: '鬥技場主持，棋盤站位規則', residents: [], habitTell: '怪物與委託人棋子分工，前搖固定', nextMoveClue: '情報買看穿下一步，勝負靠布局' } },
+  { id: 'tribula', slug: 'tribula', type: 'place', name: '特里布拉', region: 'verdian-plains', links: ['region-lectio'] },
+  { id: 'verdian-plains', slug: 'verdian-plains', type: 'region', name: '韋爾迪亞草原', links: ['tribula', 'region-lectio'] },
+  { id: 'event-info-journey', slug: 'info-journey', type: 'event', name: '情報旅程', links: ['volupta-casino-hall', 'arena'] },
+  { id: 'story-same-source', slug: 'same-source-two-faces', type: 'story', name: '同源兩面', links: ['region-lectio', 'region-volupta'] },
   { id: 'faction-volupta', slug: 'volupta-hosts', type: 'faction', name: 'Volupta 主持者', region: 'volupta', links: ['region-volupta'] },
 ];
 
