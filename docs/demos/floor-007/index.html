@@ -610,7 +610,8 @@ import * as THREE from 'three';
 if (new URLSearchParams(location.search).get('mode') === 'dye') { const { startDyeMode } = await import('./dye-mode.js'); await startDyeMode(); await new Promise(() => {}); } // 染紋競技模式：沿用本層地下鬥技場，主世界不啟動
 import { makeTextures } from './textures.js';
 import { DEV_TELEPORTS, parseDevFlag, flyVertical, formatDevHud } from './dev-mode.js';
-import { buildCasino, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildHarbourBoats, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails, buildBakedArchitecture, buildLifeProps, HOUSE_LAYOUT, FRONT_STAIR, PALM_LAYOUT, SEA_RECT } from './scenery.js';
+import { buildCasino, buildPalms, buildSea, buildWeather, buildGulls, buildAudience, buildSandstorm, buildChips, buildSky, buildTerraceAvenue, buildBoardwalk, buildHarbourBoats, buildMonsters, applyWeathering, buildLifeTraces, buildGroundingDetails, buildBakedArchitecture, buildLifeProps, HOUSE_LAYOUT, FRONT_STAIR, frontBridgeDeckY, PALM_LAYOUT, SEA_RECT } from './scenery.js';
+import { buildCanal, canalBlocked, canalBridgeDeckAt } from './canal-bridge.js'; // 水道內環＋跨渠橋（ALLEYS.canal 單一真相源）
 import { createFloorLighting } from './lighting.js';
 import { detectPerfTier, createFpsDowngrader, pixelBudgetCap, createFrameStats } from './perf-tier.js';
 import { createDynres } from '../../shared/dynres/dynres.js';
@@ -998,13 +999,18 @@ fetch('./blockout.json').then((r) => r.json()).catch(() => null).then((blockout)
 const budHares = buildBudHares(scene, { eco: ecoMode, heightAt: cachedTerrainHeightAt }); // 芽角兔 2 隻懶載入，eco 不載
 const MAP_R = 113; // 地圖加大：可玩半徑 84->113（面積約 +81%），核心賭場/鬥技場座標不動，周邊拉開
 const paveMat = cutCove(new THREE.MeshStandardMaterial({ map: tex.stone, color: 0xefebe2, roughness: .72 })); // 廣場外圈：冷白石地，南灣缺口由 cutCove 讓給海
-const ground = mesh(new THREE.CircleGeometry(99, 96), paveMat, 0, -0.08, 0); // 沙面擴至新外圈
-ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
-// 石地廣場環：城區地面以石地為主，沙只留外圈海濱，降低沙漠佔比。
-const plaza = mesh(new THREE.RingGeometry(44.5, 92, 96), paveMat, 0, 0.1, 0); // 石地廣場外擴 68->92
+// 地面圓盤在水道環帶 (ALLEYS.canal r53.8-57.8) 切開，水面 y=-0.3 不被鋪面蓋住。
+for (const [r0, r1] of [[0, ALLEYS.canal.r0], [ALLEYS.canal.r1, 99]]) {
+  const ground = mesh(new THREE.RingGeometry(r0, r1, 96), paveMat, 0, -0.08, 0);
+  ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
+}
+// 石地廣場環：同樣在水道處切開（內岸 r44.5-53.8／外岸步道與房屋帶 r57.8-92）。
+for (const [r0, r1] of [[44.5, ALLEYS.canal.r0], [ALLEYS.canal.r1, 92]]) {
+  const plaza = mesh(new THREE.RingGeometry(r0, r1, 96), paveMat, 0, 0.1, 0);
+  plaza.rotation.x = -Math.PI / 2; plaza.castShadow = false;
+}
 const promenade = mesh(new THREE.RingGeometry(92, 99, 96), paveMat, 0, 0.12, 0); // 外圈環形步道
 promenade.rotation.x = -Math.PI / 2; promenade.castShadow = false;
-plaza.rotation.x = -Math.PI / 2; plaza.castShadow = false;
 // 道路結構（分級：主大道 → 環路 → 放射連接道 → 房屋間巷弄）：
 // 主大道北段為既有迎賓大道高台（12m＋藍中軸），此處補南北入口銜接段；
 // 環路兩圈、放射道 6 條、巷弄 6 條折線穿房屋帶接外圈步道（無斷頭），
@@ -1038,11 +1044,14 @@ plaza.rotation.x = -Math.PI / 2; plaza.castShadow = false;
   strip(0, ALLEYS.mainNorthZ[0], 0, ALLEYS.mainNorthZ[1], ALLEYS.mainWidth, GRADE.main, 0.15);
   // 環路兩圈
   push(new THREE.RingGeometry(ALLEYS.inner.r0, ALLEYS.inner.r1, 96), GRADE.ring, 0, 0);
-  push(new THREE.RingGeometry(ALLEYS.outer.r0, ALLEYS.outer.r1, 96), GRADE.ring, 0, 0);
-  // 放射連接道（內圈環路 → 外圈環路）
+  // 外圈環路內半改水道（canal-bridge.js），只留外岸步道 r57.8-59.6 鋪面
+  push(new THREE.RingGeometry(ALLEYS.canal.r1, ALLEYS.outer.r1, 96), GRADE.ring, 0, 0);
+  // 放射連接道（內圈環路 → 水道內岸；跨渠段由放射橋面接，外岸步道 → 外圈）
   for (const deg of ALLEYS.spokesDeg) {
     const a = deg * Math.PI / 180;
     strip(Math.cos(a) * ALLEYS.inner.r0, Math.sin(a) * ALLEYS.inner.r0,
+      Math.cos(a) * ALLEYS.canal.r0, Math.sin(a) * ALLEYS.canal.r0, ALLEYS.spokeWidth, GRADE.spoke);
+    strip(Math.cos(a) * ALLEYS.canal.r1, Math.sin(a) * ALLEYS.canal.r1,
       Math.cos(a) * ALLEYS.outer.r1, Math.sin(a) * ALLEYS.outer.r1, ALLEYS.spokeWidth, GRADE.spoke);
   }
   // 巷弄（外圈環路 → 穿房屋帶 → 外圈步道，折角圓盤接順）
@@ -1115,6 +1124,7 @@ casinoProxy.position.set(0, 9, -78); casinoProxy.name = 'casino-click-proxy'; ca
 scene.add(casinoProxy);
 const voluptaMats = voluptaMaterials(THREE);
 const piazza = buildPiazza(THREE, scene, voluptaMats, { eco: ecoMode });
+const canal = buildCanal(THREE, mat, scene, { eco: ecoMode }); // 水道內環 r53.8-57.8＋放射6橋＋南主橋（北軸高架橋跨越）
 const palazzi = buildPalazzi(THREE, scene, voluptaMats, [...terrainFx.densityPlacements, ...HOUSE_LAYOUT.map((h) => ({ ...h, rot: h.ry }))], { eco: ecoMode });
 const casinoDress = dressCasino(THREE, scene, voluptaMats, { eco: ecoMode });
 const estates = buildEstates(THREE, scene, voluptaMats, worldHeight, { eco: ecoMode });
@@ -1402,12 +1412,9 @@ const chamberColliders = [ // 密室世界座標（group 0,-14,-40）
   { x: 9.6, z: -45.8, r: 2.2 }, { x: 9.6, z: -39.8, r: 2.2 },
   { x: -9, z: -46, r: 1 }, { x: 9, z: -46, r: 1 }, { x: -9, z: -34, r: 1 }, { x: 9, z: -34, r: 1 }
 ];
-// 賭場正面樓梯地面高度：南端大道面 y.55 直上高台 y4，線性貼合 18 級石階（每級 .19m）。
-function frontStairGroundY(x, z) {
-  if (Math.abs(x) > FRONT_STAIR.halfW || z > FRONT_STAIR.zBottom || z < FRONT_STAIR.zTop) return null;
-  const t = (FRONT_STAIR.zBottom - z) / (FRONT_STAIR.zBottom - FRONT_STAIR.zTop);
-  return FRONT_STAIR.baseY + t * (FRONT_STAIR.topY - FRONT_STAIR.baseY);
-}
+// 賭場高架橋踏面高：平段 y4（z-64..-44）＋坡段線性降至大道 y.55（z-36）。
+// 單一真相源 scenery frontBridgeDeckY，建模/地面/碰撞共用。
+function frontStairGroundY(x, z) { return frontBridgeDeckY(x, z); }
 const arenaSolids = [...pillars.map((p) => ({ x: p.position.x, z: p.position.z, r: 1.25 })), { x: 0, z: 0, r: 5.4 }, { x: -8.5, z: 0, r: 2.6 }, { x: 8.5, z: 0, r: 2.4 }];
 function pointBlocked(x, z, pad = 0) {
   if (cell === 'arena') return arenaBlocked(x - ARENA.x, z - ARENA.z, pad, combat.on ? arenaSolids.slice(0, 4) : arenaSolids); // 龍戰清場：鐵盤降平、怪物退場
@@ -1421,11 +1428,15 @@ function pointBlocked(x, z, pad = 0) {
     if (x < -11.6 || x > 11.6 || z < -48.6 || z > -31.2) return true;
     return chamberColliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + pad);
   }
-  // 賭場正面樓梯：樓梯全寬 (halfW 4.5) 通行到高台頂門面，兩側欄牆擋側面入中段；
-  // 舊走廊只開 |x|<2.3，樓梯頂兩側成隱形牆。門面 z-66.15 仍封，唔穿門破圖。
+  // 賭場高架橋：橋面全寬 (halfW 3.5) 通行到高台頂門面；欄杆只擋橋面上的人
+  // （腳高 >1.5），橋下地面人流可穿橋底（淨高 ≥3.2）。門面 z-66.15 仍封。
   if (Math.abs(x) < FRONT_STAIR.halfW && z < -63.1 && z > -66.15) return false;
-  if (z <= FRONT_STAIR.zBottom + .2 && z >= FRONT_STAIR.zTop - .2
+  const feetY = explore.pos.y - 1.7;
+  if (feetY > 1.5 && z <= FRONT_STAIR.zBottom + .2 && z >= FRONT_STAIR.zTop - .2
     && Math.abs(x) > FRONT_STAIR.halfW - pad && Math.abs(x) < FRONT_STAIR.halfW + .75 + pad) return true;
+  // 水道內環：環帶擋路，橋面（放射6＋南主橋）除外；北軸在高架橋面上（腳高 >2）豁免，
+  // 地面北軸無橋，進出走放射橋。
+  if (!(feetY > 2 && frontStairGroundY(x, z) !== null) && canalBlocked(x, z, pad)) return true;
   // 高台本體 (x±15, z-92..-64) 碰撞：唔可由側面穿入高台；北橋走廊 (|x|<2.3) 除外。
   if (Math.abs(x) < 15.35 && z < -63.65 && z > -92.35 && !(Math.abs(x) < FRONT_STAIR.halfW && z > -66.15)) return true;
   if (colliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + pad)) return true;
@@ -1466,7 +1477,7 @@ function setExplore(on) {
   flight = null;
   if (on) {
     if (chamberOpen) applyChamberState(false);
-    explore.pos.set(0, 2.1, 58); explore.vy = 0; explore.jumpY = 0; explore.grounded = true; explore.yaw = 0; explore.pitch = .02; // 出生南側木棧道：第一眼收進大理石廣場＋賭場鈷藍圓頂
+    explore.pos.set(0, 2.1, 58); explore.vy = 0; explore.jumpY = 0; explore.grounded = true; explore.yaw = 0; explore.pitch = .02; // 出生南主橋橋頭：第一眼收進水道、廣場、高架橋與白金圓頂
     if (startInArena) { explore.pos.set(ARENA.x, ARENA.y + 1.7, ARENA.z + 18); explore.yaw = 0; applyCellMood(); }
     camera.position.copy(explore.pos); camSnap = true;
     setStatus('🚶 散步：WASD 移動、點畫面鎖滑鼠環視（Esc 釋放）、Shift 快走、空白跳躍、C 碰撞箱除錯');
@@ -1560,14 +1571,16 @@ function updateExplore(dt) {
       : rr < 99.5 ? 'stone' : 'sand';
     if (!sharedSfx?.play(surface)) soundscape.footstep(surface, [explore.pos.x, explore.pos.y - 1.6, explore.pos.z]);
   }
-  const onAvenue = Math.abs(explore.pos.x) < 6 && explore.pos.z < -33 && explore.pos.z > -55;
+  const onAvenue = Math.abs(explore.pos.x) < 6 && explore.pos.z < -33 && explore.pos.z > -38; // 高架橋落地台（橋下地面不抬高）
   const onBoardwalk = Math.abs(explore.pos.z - 62) < 2.6 || (Math.abs(explore.pos.x) < 2.6 && explore.pos.z > 46 && explore.pos.z < 62);
-  // 正面樓梯貼合：大道 y.55 直上高台 y4，再門檻階上門底 y4.81，連貫唔跳高。
-  const stairY = frontStairGroundY(explore.pos.x, explore.pos.z);
+  // 高架橋踏面貼合：只在腳已接近橋面時套用（坡道走上/橋上行走），
+  // 橋下地面人流穿橋底不被吸上橋頂。再門檻階上門底 y4.81，連貫唔跳高。
+  const deckY = frontStairGroundY(explore.pos.x, explore.pos.z);
+  const stairY = deckY !== null && explore.pos.y - 1.7 > deckY - 1.3 ? deckY : null;
   const threshold = Math.abs(explore.pos.x) < 2.3 && explore.pos.z < -64.4
     ? 4 + Math.min(1, (-64.4 - explore.pos.z) / 1.75) * .81 : 0;
   const platformTop = Math.abs(explore.pos.x) < FRONT_STAIR.halfW && explore.pos.z <= -64 && explore.pos.z > -66.15 ? 4 : 0; // 高台頂全寬地面，唔跌入台體
-  const stair = Math.max(stairY ?? 0, threshold, platformTop);
+  const stair = Math.max(stairY ?? 0, threshold, platformTop, canalBridgeDeckAt(explore.pos.x, explore.pos.z) ?? 0); // 跨渠橋拱面踏面
   // 落地貼地：地面高度只問 worldHeight，再與大道／棧道／石階取高（原本四套高度取最大值，交界處浮空）。
   const terrainLift = chamberOpen ? 0 : worldHeight.walkAt(explore.pos.x, explore.pos.z, outdoors ? explore.pos.y - 1.7 : Infinity);
   const inCasinoHall = hallInside; const groundEyeY = inTower ? TOWER_TOP.floorY + 1.7 : inCasinoHall ? cellFloorY() + 1.7 : chamberOpen ? -16.8 : 1.7 + (outdoors ? terrainLift : Math.max(onAvenue ? .55 : 0, onBoardwalk ? .4 : 0, stair, terrainLift)); // 野外可涉水，腳會低於 0
@@ -1670,6 +1683,8 @@ el.innerHTML=`<div style="display:grid;gap:10px;place-items:center;width:min(96v
 <div id="f007PlanView" style="position:relative;width:100%;height:min(62vh,640px);overflow:hidden;background:#aad3df;touch-action:none;border-radius:0 0 12px 12px">
 <img alt="第七層全層規劃圖" draggable="false" style="position:absolute;user-select:none;-webkit-user-drag:none">
 <span id="f007PlanIntel" role="img" aria-label="情報點" hidden style="position:absolute;width:22px;height:22px;margin:-11px;border-radius:50%;background:#d9b45b;border:3px solid #fff;box-shadow:0 1px 5px #0006;pointer-events:none;text-align:center;font-size:13px;line-height:22px">📜</span>
+<div id="f007PlanScale" style="position:absolute;left:12px;bottom:12px;background:#ffffffd9;border-radius:8px;padding:6px 10px;color:#26313c;font-size:13px;pointer-events:none"><div id="f007PlanScaleBar" style="height:6px;border:2px solid #26313c;border-top:none;width:50px"></div><span id="f007PlanScaleText">50m（可玩區 1:1）</span></div>
+<div id="f007PlanLegend" style="position:absolute;right:12px;bottom:12px;background:#ffffffd9;border-radius:8px;padding:6px 10px;color:#26313c;font-size:13px;pointer-events:none;text-align:right">可玩區・商隊大道 1:1 距離<br>遠景地標淡化示意：只指方向，不標公尺</div>
 <span id="f007PlanPoint" role="img" aria-label="目前位置" style="position:absolute;width:18px;height:18px;margin:-9px;border-radius:50%;background:#2f7fe0;border:3px solid #fff;box-shadow:0 1px 5px #0006;pointer-events:none"><span id="f007PlanArrow" style="position:absolute;left:50%;top:-17px;margin-left:-6px;border:6px solid transparent;border-bottom:11px solid #2f7fe0;transform-origin:6px 26px"></span></span>
 </div>
 <div id="f007SkyTime" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:96vw" role="group" aria-label="天空時間">${skyBtn('morning','🌅 早上')}${skyBtn('noon','☀️ 中午')}${skyBtn('golden','🌇 黃昏')}${skyBtn('night','🌙 夜晚')}${skyBtn('live','🕐 實時 LIVE')}<button data-snow-filter aria-pressed="false" style="min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid #d9b45b;background:#10201c;color:#fff8e6;font-size:15px;font-weight:700">❄️ 雪花</button></div>
@@ -1678,7 +1693,7 @@ el.innerHTML=`<div style="display:grid;gap:10px;place-items:center;width:min(96v
 document.body.appendChild(el);
 const view=el.querySelector('#f007PlanView'), image=view.querySelector('img'),
  point=el.querySelector('#f007PlanPoint'), arrow=el.querySelector('#f007PlanArrow'), intelIcon=el.querySelector('#f007PlanIntel'),
- scaleBtns=el.querySelectorAll('[data-plan-scale]');
+ scaleBtns=el.querySelectorAll('[data-plan-scale]'), scaleBar=el.querySelector('#f007PlanScaleBar');
 let open=false, loaded=false, x=450, y=508, scale=1, left=0, oy=0;
 const minimum=()=>Math.min(view.clientWidth/900,view.clientHeight/900);
 const bound=(o,space)=>space>0?space/2:Math.min(0,Math.max(space,o));
@@ -1707,6 +1722,7 @@ function draw(){
   if (!intelIcon.hidden) { intelIcon.style.left=left+(EXPLORE_INTEL.x+450)*scale+'px'; intelIcon.style.top=oy+(EXPLORE_INTEL.z+450)*scale+'px';
     intelIcon.style.opacity = exploreLoop.state() === 'collected' ? '.45' : '1'; }
   scaleBtns[0].disabled=scale<=minimum(); scaleBtns[1].disabled=scale>=12;
+  scaleBar.style.width=(50*scale)+'px'; // 比例尺只對可玩區 1:1 公尺成立，遠景示意不覆蓋
 }
 function center(full){ [x,y]=playerXY();
   scale=full?minimum():Math.max(minimum(),0.95);
@@ -1721,6 +1737,8 @@ function applyLang(){ const en=window.__F007_MENU__?.lang==='en';
   el.querySelector('#f007PlanLocate').textContent=en?'Locate':'定位';
   el.querySelector('#f007PlanFit').textContent=en?'Full map':'全圖';
   el.querySelector('#f007MapLife').textContent=en?'🍲 Life skills · Rare fish guide':'🍲 生活技能・稀有魚圖鑑';
+  el.querySelector('#f007PlanScaleText').textContent=en?'50m (playable area 1:1)':'50m（可玩區 1:1）';
+  el.querySelector('#f007PlanLegend').innerHTML=en?'Playable area & caravan road: 1:1 distances<br>Distant landmarks faded, schematic: direction only, no metres':'可玩區・商隊大道 1:1 距離<br>遠景地標淡化示意：只指方向，不標公尺';
   const skyLabels=en?['🌅 Morning','☀️ Noon','🌇 Golden hour','🌙 Night','🕐 Live']:['🌅 早上','☀️ 中午','🌇 黃昏','🌙 夜晚','🕐 實時 LIVE'];
   el.querySelectorAll('[data-sky-time]').forEach((b,k)=>b.textContent=skyLabels[k]);
   const snowBtn=el.querySelector('[data-snow-filter]'); if(snowBtn) snowBtn.textContent=en?'❄️ Snow':'❄️ 雪花';
@@ -2760,15 +2778,15 @@ const VILLAGERS = (() => {
       pause: i % 4 === 1 ? 2.5 + rnd() * 3 : 0, faceYaw: Math.atan2(Math.cos(a), Math.sin(a)) };
   });
   // 路線二：南排攤前巷來回（攤在 z40，客人在北側 z36.8 望南看攤）
-  const southRoute = [];
-  for (let x = -30; x <= 30; x += 10) southRoute.push({ x, z: 36.8, y: 0, pause: 2 + rnd() * 3, faceYaw: 0 });
-  for (let x = 20; x >= -20; x -= 10) southRoute.push({ x, z: 35.4, y: 0, pause: 0, faceYaw: 0 });
+  const southRoute = []; // 停步點對齊海邊 4 攤 x=-18/-6/6/18
+  for (const x of [-18, -6, 6, 18]) southRoute.push({ x, z: 36.8, y: 0, pause: 2 + rnd() * 3, faceYaw: 0 });
+  for (const x of [12, 0, -12]) southRoute.push({ x, z: 35.4, y: 0, pause: 0, faceYaw: 0 });
   // 路線三：大道兩側北上逛北攤（大道面 y.55）
   const avenueRoute = (side) => [
-    { x: side * 9.5, z: -36, y: .55, pause: 2, faceYaw: side * Math.PI / 2 },
-    { x: side * 9.5, z: -44, y: .55, pause: 3 + rnd() * 2, faceYaw: side * Math.PI / 2 },
-    { x: side * 9.5, z: -52, y: .55, pause: 2, faceYaw: side * Math.PI / 2 },
-    { x: side * 7.5, z: -44, y: .55, pause: 0, faceYaw: side * Math.PI / 2 },
+    { x: side * 9.5, z: -36, y: 0, pause: 2, faceYaw: side * Math.PI / 2 },
+    { x: side * 9.5, z: -44, y: 0, pause: 3 + rnd() * 2, faceYaw: side * Math.PI / 2 },
+    { x: side * 9.5, z: -52, y: 0, pause: 2, faceYaw: side * Math.PI / 2 },
+    { x: side * 7.5, z: -44, y: 0, pause: 0, faceYaw: side * Math.PI / 2 },
   ];
   const walkers = ecoMode ? 8 : 16;
   for (let i = 0; i < walkers; i++) {
@@ -2778,7 +2796,7 @@ const VILLAGERS = (() => {
   }
   // 攤主：站攤後面向客人（攤位 rot 朝場心，攤後 = 反朝向 1.7m）
   const stalls = terrainFx.stallPlacements ?? [];
-  const vendorEvery = ecoMode ? 4 : 3;
+  const vendorEvery = 1; // 只剩 4 攤，每攤一位攤主
   stalls.forEach((s, i) => {
     if (i % vendorEvery !== 0) return;
     const fx = Math.sin(s.rot), fz = Math.cos(s.rot);
@@ -3027,7 +3045,7 @@ const DISTRICTS = (() => {
   for (let i = 0; i < 20; i++) {
     const a = i / 20 * Math.PI * 2;
     if (Math.abs(Math.cos(a) * 58) < 6) continue; // 南北入口留空
-    flagSpots.push({ x: Math.cos(a) * 58, z: Math.sin(a) * 58, yaw: -a, color: 0xc96f3b });
+    flagSpots.push({ x: Math.cos(a) * 58.7, z: Math.sin(a) * 58.7, yaw: -a, color: 0xc96f3b }); // 外岸步道，不入水道
   }
   for (const side of [-1, 1]) for (let z = -50; z <= -36; z += 7)
     flagSpots.push({ x: side * 12.5, z, yaw: side * Math.PI / 2, color: 0xd9a441 });
